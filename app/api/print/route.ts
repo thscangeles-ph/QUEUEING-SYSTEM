@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { isPagePaper, PREREG_SLIP_MESSAGE, SLIP_MESSAGE, slipBytes, slipTime, slipWidthOf } from "@/lib/queue/escpos";
-import { listPrinters, printingAvailable, printPage, printRaw } from "@/lib/queue/printer";
+import { listPrinters, printingAvailable, printPage, printRaw, printSheet } from "@/lib/queue/printer";
 import { arrivalLabel, clinicNameOf, clinicOf, ensureDay } from "@/lib/queue/reducer";
 import { getBackend } from "@/lib/queue/server-store";
 import { isStaff } from "@/lib/queue/users";
@@ -41,13 +41,14 @@ export async function POST(request: Request) {
   const backend = getBackend();
   if (!printingAvailable() || !backend) return json({ ok: false, reason: "unavailable", error: UNAVAILABLE });
   if (!(await isStaff(request))) return json({ ok: false, error: "Staff PIN required." }, 401);
-  let body: { visitId?: unknown; test?: unknown; printer?: unknown; width?: unknown };
+  let body: { visitId?: unknown; test?: unknown; printer?: unknown; width?: unknown; sheet?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return json({ ok: false, error: "Invalid request." }, 400);
   }
   const state = ensureDay((await backend.load()).state, Date.now());
+  if (body.sheet) return printSlipSheet(body.sheet as Record<string, unknown>, clinicNameOf(state.settings));
   // A test slip may try a printer chosen in System configuration before it is saved.
   const printer = String((body.test ? body.printer : undefined) ?? state.settings.slipPrinter ?? "").trim().slice(0, 200);
   const width = slipWidthOf((body.test ? body.width : undefined) ?? state.settings.slipWidth);
@@ -74,5 +75,31 @@ export async function POST(request: Request) {
     return json({ ok: true });
   } catch (error) {
     return json({ ok: false, reason: "print-failed", error: `The slip could not be printed on ${printer}: ${(error as Error).message.replace(/\.$/, "")}. Check that the printer is on, paired and has paper.` });
+  }
+}
+
+/** Paper sizes for pre-printed numbers, portrait, in millimetres. */
+const SHEET_PAPERS: Record<string, [number, number]> = { a4: [210, 297], letter: [216, 279], long: [216, 330], legal: [216, 356], a5: [148, 210] };
+
+/** Pre-printed queue numbers ({ sheet }): sheets of slips on one of the server's office printers. */
+async function printSlipSheet(input: Record<string, unknown>, clinic: string) {
+  const printer = String(input.printer ?? "").trim().slice(0, 200);
+  const paper = String(input.paper ?? "");
+  const size = SHEET_PAPERS[paper];
+  const slipW = Number(input.slipW), slipH = Number(input.slipH);
+  const labels = Array.isArray(input.labels) ? input.labels.map(String) : [];
+  if (!printer) return json({ ok: false, error: "Choose a printer of the queue server." });
+  if (!size || !(slipW >= 30 && slipW <= 200 && slipH >= 20 && slipH <= 200)) return json({ ok: false, error: "Choose the paper and slip size again." }, 400);
+  if (!labels.length || labels.length > 500 || labels.some((label) => !/^[A-Za-z0-9-]{1,12}$/.test(label))) return json({ ok: false, error: "Choose 1 to 500 numbers." }, 400);
+  const landscape = Boolean(input.landscape);
+  const [W, H] = landscape ? [size[1], size[0]] : size;
+  if (Math.floor((W - 16) / slipW) < 1 || Math.floor((H - 16) / slipH) < 1) return json({ ok: false, error: "The slips are bigger than the paper." }, 400);
+  const color = /^#[0-9a-f]{6}$/i.test(String(input.color)) ? String(input.color) : "#2f281c";
+  const text = (value: unknown, max: number) => String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
+  try {
+    await printSheet(printer, { paper, paperW: size[0], paperH: size[1], W, H, landscape, slipW, slipH, labels, tag: text(input.tag, 40), color, date: text(input.date, 60), clinic: clinic.toUpperCase(), logo: Boolean(input.logo), info: Boolean(input.info), cut: Boolean(input.cut) }, clinicLogo());
+    return json({ ok: true });
+  } catch (error) {
+    return json({ ok: false, reason: "print-failed", error: `The slips could not be printed on ${printer}: ${(error as Error).message.replace(/\.$/, "")}. Check that the printer is on and has paper.` });
   }
 }

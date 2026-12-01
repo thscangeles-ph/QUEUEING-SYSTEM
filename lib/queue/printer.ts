@@ -163,6 +163,132 @@ export function printPage(printer: string, slip: PageSlip): Promise<void> {
   return job;
 }
 
+// Pre-printed queue numbers: sheets of slips drawn through the printer's Windows driver, in millimetres.
+// Each slip: the logo and clinic name, "QUEUE NUMBER", the number, the numbering's tag (HMO PATIENT …), the date and a
+// reminder, centred in the slip; the slips are centred on the paper. Text too wide for a slip is made smaller.
+const SHEET_PRINT_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$script:o = $env:THSC_SHEET | ConvertFrom-Json
+$script:labels = @($script:o.labels)
+$script:index = 0
+$script:logo = $null
+if ($script:o.logo -and $env:THSC_LOGO -and (Test-Path -LiteralPath $env:THSC_LOGO)) { $script:logo = [System.Drawing.Image]::FromFile($env:THSC_LOGO) }
+$doc = New-Object System.Drawing.Printing.PrintDocument
+$doc.PrinterSettings.PrinterName = $script:o.printer
+if (-not $doc.PrinterSettings.IsValid) { throw "The printer $($script:o.printer) was not found." }
+$doc.DocumentName = 'THSC pre-printed queue numbers'
+$kinds = @{ a4 = 'A4'; letter = 'Letter'; long = 'Folio'; legal = 'Legal'; a5 = 'A5' }
+$size = $null
+if ($kinds.ContainsKey([string]$script:o.paper)) {
+  $kind = [System.Drawing.Printing.PaperKind]$kinds[[string]$script:o.paper]
+  $size = $doc.PrinterSettings.PaperSizes | Where-Object { $_.Kind -eq $kind } | Select-Object -First 1
+}
+if (-not $size) { $size = New-Object System.Drawing.Printing.PaperSize ('THSC ' + $script:o.paperW + ' x ' + $script:o.paperH + ' mm'), ([int][math]::Round([double]$script:o.paperW / 0.254)), ([int][math]::Round([double]$script:o.paperH / 0.254)) }
+$doc.DefaultPageSettings.PaperSize = $size
+$doc.DefaultPageSettings.Landscape = [bool]$script:o.landscape
+$doc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins 0, 0, 0, 0
+$doc.add_PrintPage({
+  param($sender, $page)
+  $o = $script:o
+  $g = $page.Graphics
+  $g.PageUnit = [System.Drawing.GraphicsUnit]::Millimeter
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+  $W = [double]$o.W; $H = [double]$o.H; $sw = [double]$o.slipW; $sh = [double]$o.slipH
+  $cols = [math]::Floor(($W - 16) / $sw); $rows = [math]::Floor(($H - 16) / $sh)
+  # The drawing starts at the printable area, so the printer's own margin is taken off.
+  $ox = ($W - $cols * $sw) / 2 - $page.PageSettings.HardMarginX * 0.254
+  $oy = ($H - $rows * $sh) / 2 - $page.PageSettings.HardMarginY * 0.254
+  $u = [math]::Min($sw, $sh * 1.55)
+  $center = New-Object System.Drawing.StringFormat
+  $center.Alignment = [System.Drawing.StringAlignment]::Center
+  $dash = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(168, 154, 125)), ([single]0.2)
+  $dash.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
+  $tagBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml([string]$o.color))
+  $gold = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#8b6512'))
+  $grey = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#756b59'))
+  $ink = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#2f281c'))
+  for ($i = 0; $i -lt $cols * $rows -and $script:index -lt $script:labels.Count; $i++) {
+    $x = $ox + ($i % $cols) * $sw
+    $y = $oy + [math]::Floor($i / $cols) * $sh
+    if ($o.cut) { $g.DrawRectangle($dash, [single]$x, [single]$y, [single]$sw, [single]$sh) }
+    $label = [string]$script:labels[$script:index]
+    $script:index++
+    $big = if ($label.Length -gt 6) { 0.17 } elseif ($label.Length -gt 3) { 0.2 } else { 0.28 }
+    # Each line: text, size (mm), style, brush, kind.
+    $lines = @()
+    if ($o.logo) { $lines += ,@([string]$o.clinic, ($u * 0.04), 'Bold', $gold, 'logo') }
+    $lines += ,@('QUEUE NUMBER', ($u * 0.045), 'Bold', $grey, 'text')
+    $lines += ,@($label, ($u * $big), 'Bold', $tagBrush, 'number')
+    if ($o.tag) { $lines += ,@([string]$o.tag, ($u * 0.042), 'Bold', $tagBrush, 'pill') }
+    if ($o.date) { $lines += ,@([string]$o.date, ($u * 0.055), 'Bold', $ink, 'text') }
+    if ($o.info) { $lines += ,@('Please wait. Watch the TV for your number.', ($u * 0.042), 'Regular', $grey, 'text') }
+    $fonts = @(); $heights = @(); $widths = @()
+    foreach ($l in $lines) {
+      $family = if ($l[4] -eq 'number') { 'Consolas' } else { 'Arial' }
+      $points = [double]$l[1]
+      $f = New-Object System.Drawing.Font $family, ([single]$points), ([System.Drawing.FontStyle]$l[2]), ([System.Drawing.GraphicsUnit]::Millimeter)
+      $room = $sw * 0.92
+      if ($l[4] -eq 'logo' -and $script:logo) { $room -= $f.GetHeight($g) * 1.3 * $script:logo.Width / $script:logo.Height + 0.8 }
+      if ($l[4] -eq 'pill') { $room -= $f.GetHeight($g) * 1.2 }
+      $tw = $g.MeasureString([string]$l[0], $f).Width
+      if ($tw -gt $room -and $tw -gt 0) {
+        $f.Dispose()
+        $f = New-Object System.Drawing.Font $family, ([single]($points * $room / $tw)), ([System.Drawing.FontStyle]$l[2]), ([System.Drawing.GraphicsUnit]::Millimeter)
+        $tw = $g.MeasureString([string]$l[0], $f).Width
+      }
+      $hgt = $f.GetHeight($g)
+      if ($l[4] -eq 'pill') { $hgt *= 1.3 }
+      $fonts += $f; $heights += $hgt; $widths += $tw
+    }
+    $gap = $u * 0.012
+    $total = ($heights | Measure-Object -Sum).Sum + $gap * ($lines.Count - 1)
+    $cy = $y + ($sh - $total) / 2
+    for ($j = 0; $j -lt $lines.Count; $j++) {
+      $l = $lines[$j]; $f = $fonts[$j]; $hgt = $heights[$j]; $tw = $widths[$j]; $text = [string]$l[0]
+      if ($l[4] -eq 'logo' -and $script:logo) {
+        $ih = $f.GetHeight($g) * 1.3
+        $iw = $ih * $script:logo.Width / $script:logo.Height
+        $sx = $x + ($sw - ($iw + 0.8 + $tw)) / 2
+        $g.DrawImage($script:logo, [single]$sx, [single]($cy - $ih * 0.12), [single]$iw, [single]$ih)
+        $g.DrawString($text, $f, $l[3], [single]($sx + $iw + 0.8), [single]$cy)
+      } elseif ($l[4] -eq 'pill') {
+        $pw = $tw + $f.GetHeight($g) * 1.2
+        $g.FillRectangle($tagBrush, [single]($x + ($sw - $pw) / 2), [single]$cy, [single]$pw, [single]$hgt)
+        $box = New-Object System.Drawing.RectangleF ([single]$x), ([single]($cy + $hgt * 0.12)), ([single]$sw), ([single]$hgt)
+        $g.DrawString($text, $f, [System.Drawing.Brushes]::White, $box, $center)
+      } else {
+        $box = New-Object System.Drawing.RectangleF ([single]$x), ([single]$cy), ([single]$sw), ([single]($hgt * 1.2))
+        $g.DrawString($text, $f, $l[3], $box, $center)
+      }
+      $cy += $hgt + $gap
+      $f.Dispose()
+    }
+  }
+  $page.HasMorePages = $script:index -lt $script:labels.Count
+})
+$doc.Print()
+if ($script:logo) { $script:logo.Dispose() }
+`;
+
+/** A sheet of pre-printed queue number slips: page and slip sizes in millimetres, the numbers, and what each slip shows. */
+export type SlipSheet = {
+  paper: string; paperW: number; paperH: number; W: number; H: number; landscape: boolean; slipW: number; slipH: number;
+  labels: string[]; tag: string; color: string; date: string; clinic: string; logo: boolean; info: boolean; cut: boolean;
+};
+
+/** Prints pre-printed queue number slips on sheets of paper through a Windows printer (an office printer). */
+export function printSheet(printer: string, sheet: SlipSheet, logo?: string): Promise<void> {
+  const job = queue.then(async () => {
+    if (process.platform !== "win32") throw new Error("Sheets of slips print through Windows printers only");
+    if (/^COM\d+$/i.test(printer)) throw new Error("Sheets of slips need an office printer, not a COM port");
+    await powershell(SHEET_PRINT_SCRIPT, { THSC_SHEET: JSON.stringify({ ...sheet, printer }), THSC_LOGO: logo ?? "" }, 180000);
+  });
+  queue = job.catch(() => undefined);
+  return job;
+}
+
 const LINUX_PRINTER = /^\/dev\/(rfcomm\d+|ttyUSB\d+|ttyACM\d+|ttyS\d+|lp\d+|usb\/lp\d+)$/;
 
 /** Prints the bytes on a Windows printer or COM port, or a Linux printer device. */
