@@ -279,6 +279,20 @@ tr.cancelled td { opacity: .55; }
 .foot-note { color: var(--muted-2); font-size: 12px; margin: 14px 18px 16px; }
 
 /* Settings */
+/* 🖨 Pre-printed queue numbers */
+.pp { width: min(1060px, 100%); } .pp-grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+.pp-form { display: grid; gap: 4px; } .pp-form input[type=date], .pp-form input[type=number], .pp-form select { width: 100%; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.pp-l { display: block; font-weight: 700; font-size: 13px; margin: 10px 0 2px; } .pp-row { display: flex; gap: 8px; } .pp-row > label { flex: 1; font-size: 12px; color: var(--muted); font-weight: 600; } .pp-row input { margin-top: 2px; }
+.pp-seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--soft); margin-top: 4px; } .pp-seg button { flex: 1; border: 0; border-radius: 8px; padding: 7px 4px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; line-height: 1.25; } .pp-seg button small { display: block; font-weight: 500; font-size: 11px; } .pp-seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.pp-chk { display: flex; align-items: center; gap: 7px; font-size: 13px; margin: 2px 0; } .pp-chk input { width: auto; }
+.pp-hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); background: var(--soft); border-radius: 9px; padding: 7px 9px; } .pp-hint.err { color: var(--bad); background: var(--bad-bg); } .pp-hint a { color: var(--primary); font-weight: 700; }
+.pp-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; } .pp-list label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #fff; font-size: 13px; cursor: pointer; } .pp-list label.on { border-color: var(--primary); background: #fff8e6; } .pp-list label.off { opacity: .5; cursor: default; } .pp-list small { margin-left: auto; color: var(--muted); font-size: 11.5px; } .pp-list input { width: auto; }
+.pp-fit { margin-top: 12px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); padding: 10px 12px; font-weight: 600; font-size: 13.5px; } .pp-fit b { font-size: 19px; } .pp-fit.err { background: var(--bad-bg); color: var(--bad); }
+.pp-btns { display: flex; gap: 8px; margin-top: 10px; } .pp-btns .btn { flex: 1; justify-content: center; }
+.pp-kept { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; } .pp-kept li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 9px; padding: 4px 4px 4px 10px; background: #fff; }
+.pp-prev { display: flex; flex-direction: column; align-items: center; gap: 8px; } .pp-k { align-self: stretch; margin: 0; color: var(--muted); font-weight: 600; font-size: 13px; } .pp-sheet { box-shadow: 0 10px 30px rgba(47,40,28,.18); overflow: hidden; background: #fff; }
+.pre-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); } .pre-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; } .pre-row > .btn { margin-left: auto; } .pre-form label { font-size: 13px; font-weight: 700; white-space: nowrap; } .pre-form input { flex: 1; width: 70px; min-width: 60px; font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; }
+@media (max-width: 900px) { .pp-grid { grid-template-columns: 1fr; } }
 .modal-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(31,26,18,.55); display: grid; place-items: start center; padding: 40px 16px; overflow-y: auto; z-index: 40; }
 .modal { width: min(1000px, 100%); }
 .set-table { width: 100%; min-width: 820px; }
@@ -860,6 +874,10 @@ function freshQueue(state, now) {
         const group = numberGroup(visit.kind);
         next.nextClinicSeq = { ...next.nextClinicSeq, [group]: Math.max(next.nextClinicSeq[group] ?? 1, visit.seq + 1) };
     }
+    // Numbers printed ahead of time stay kept for their day (today's too, after Clear today's queue).
+    const reserved = (state.reserved ?? []).filter((item) => item.day >= next.day);
+    if (reserved.length)
+        next.reserved = structuredClone(reserved);
     return next;
 }
 const pad2 = (seq) => String(seq).padStart(2, "0");
@@ -1100,6 +1118,9 @@ function nextNumber(state, numbering) {
     if (group === "R")
         state.visits.forEach((visit) => { if (visit.laneFrom)
             used.add(visit.laneFrom); });
+    // Numbers printed ahead of time for today are kept for their slips.
+    for (const seq of reservedSeqs(state, group))
+        used.add(seq);
     for (let seq = 1; seq < next; seq += 1)
         if (!used.has(seq))
             return seq;
@@ -1108,6 +1129,41 @@ function nextNumber(state, numbering) {
     while (used.has(seq))
         seq += 1;
     return seq;
+}
+/** The numberings that can be printed ahead of time: regular, priority lane, HMO and the Clinic 1–3 walk-in numbers. */
+const PREPRINT_GROUPS = ["R", "PL", "H", "P1", "P2", "P3"];
+/** The tag of a numbering without its dash ("" for the regular numbers): "PL", "HMO", "CL1" … */
+const numberTagOf = (settings, group) => (group === "R" ? "" : settings?.numberTags?.[group] || DEFAULT_NUMBER_TAGS[group]);
+/** A number as printed: "05", "PL-05", "HMO-05", "CL1-05". */
+const groupLabel = (settings, group, seq) => `${group === "R" ? "" : `${numberTagOf(settings, group)}-`}${pad2(seq)}`;
+/** The numbers kept for pre-printed slips of a numbering on a day (today by default). */
+function reservedSeqs(state, group, day = state.day) {
+    const seqs = new Set();
+    for (const item of state.reserved ?? [])
+        if (item.day === day && item.group === group)
+            for (let seq = item.from; seq <= item.to; seq += 1)
+                seqs.add(seq);
+    return seqs;
+}
+/** Whether today's queue already has this number (given, or kept by a patient who moved to the priority lane). */
+function numberTaken(state, group, seq) {
+    return state.visits.some((visit) => (visitGroup(visit) === group && visit.seq === seq && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))) || (group === "R" && visit.laneFrom === seq));
+}
+/** A slip's number as typed by the Concierge ("05", "PL-03", "hmo 2", "CL1-04") → its numbering and number, or null. */
+function parseSlipNumber(settings, text) {
+    const typed = String(text ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+    if (/^\d{1,3}$/.test(typed))
+        return Number(typed) ? { group: "R", seq: Number(typed) } : null;
+    // Longest tag first, so "CL1" is not read as "CL" + "1…".
+    const tagged = PREPRINT_GROUPS.filter((group) => group !== "R").map((group) => ({ group, tag: numberTagOf(settings, group).toUpperCase() })).sort((a, b) => b.tag.length - a.tag.length);
+    for (const { group, tag } of tagged) {
+        if (!typed.startsWith(tag))
+            continue;
+        const rest = /^[\s-]*(\d{1,3})$/.exec(typed.slice(tag.length));
+        if (rest && Number(rest[1]))
+            return { group, seq: Number(rest[1]) };
+    }
+    return null;
 }
 const counterOf = (state, group) => (group === "R" ? state.nextSeq : group === "H" ? state.nextHmoSeq ?? 1 : state.nextClinicSeq?.[group] ?? 1);
 function setCounter(state, group, value) {
@@ -1118,7 +1174,7 @@ function setCounter(state, group, value) {
     else
         state.nextClinicSeq = { ...state.nextClinicSeq, [group]: value };
 }
-function newVisit(state, kind, priority, newPatient, now, source) {
+function newVisit(state, kind, priority, newPatient, now, source, seq) {
     // Regular patients in the priority lane (Senior, PWD, pregnant) count on their own: PL-01, PL-02 …
     const lane = numberGroup(kindOf(kind)) === "R" && priority;
     const group = lane ? "PL" : numberGroup(kindOf(kind));
@@ -1126,7 +1182,7 @@ function newVisit(state, kind, priority, newPatient, now, source) {
         return "The daily queue limit of 999 patients has been reached.";
     const visit = {
         id: newId(),
-        seq: nextNumber(state, group),
+        seq: seq ?? nextNumber(state, group),
         kind: kindOf(kind),
         prefix: lane ? laneTag(state.settings) : prefixOf(state.settings, kindOf(kind)),
         ...(lane ? { lane: "PL" } : {}),
@@ -1309,6 +1365,56 @@ function applyAction(previous, action, now) {
 function run(state, action, now) {
     const findVisit = (id) => state.visits.find((visit) => visit.id === id && !visit.cancelled);
     switch (action.type) {
+        case "reserveNumbers": {
+            // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
+            const group = action.group;
+            if (!PREPRINT_GROUPS.includes(group))
+                return fail("Choose Regular, Priority lane, HMO or Clinic 1–3 numbers.");
+            const day = String(action.day ?? "");
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < state.day)
+                return fail("Choose today or a later day for the slips.");
+            const from = Math.round(Number(action.from));
+            const to = Math.round(Number(action.to));
+            if (!(from >= 1 && to >= from && to <= 999))
+                return fail("Choose numbers from 1 to 999, the first one not above the last.");
+            if (to - from + 1 > 500)
+                return fail("Print at most 500 numbers at a time.");
+            if (day === state.day) {
+                for (let seq = from; seq <= to; seq += 1) {
+                    if (numberTaken(state, group, seq) && !reservedSeqs(state, group).has(seq))
+                        return fail(`${groupLabel(state.settings, group, seq)} is already given today. Start from ${groupLabel(state.settings, group, nextNumber(state, group))}.`);
+                }
+            }
+            // Printing the same numbers again (more copies) keeps them once.
+            const same = (state.reserved ?? []).some((item) => item.day === day && item.group === group && item.from === from && item.to === to);
+            if (!same)
+                state.reserved = [...(state.reserved ?? []).filter((item) => item.day >= state.day), { id: newId(), day, group, from, to, createdAt: now }];
+            return { ok: true };
+        }
+        case "cancelReservation": {
+            const kept = (state.reserved ?? []).filter((item) => item.id !== action.id);
+            if (kept.length === (state.reserved ?? []).length)
+                return fail("Those pre-printed numbers were not found.");
+            state.reserved = kept;
+            return { ok: true };
+        }
+        case "arrivePreprinted": {
+            // A patient hands in a pre-printed slip: its number joins Waiting to register.
+            const group = action.group;
+            const seq = Math.round(Number(action.seq));
+            if (!PREPRINT_GROUPS.includes(group) || !(seq >= 1 && seq <= 999))
+                return fail("Type the number on the slip, e.g. 05, PL-03 or HMO-02.");
+            const label = groupLabel(state.settings, group, seq);
+            if (!reservedSeqs(state, group).has(seq))
+                return fail(`${label} is not a pre-printed number for today. Check the date on the slip.`);
+            if (numberTaken(state, group, seq))
+                return fail(`${label} has already arrived.`);
+            const visit = newVisit(state, group === "R" || group === "PL" ? "W" : group, group === "PL", false, now, "desk", seq);
+            if (typeof visit === "string")
+                return fail(visit);
+            visit.preprinted = true;
+            return { ok: true, visitId: visit.id, label: arrivalLabel(visit) };
+        }
         case "arrive": {
             // The kiosk also sends the patient's name and cellphone, so the Concierge does not type them.
             const mobile = phMobile(action.mobile);
@@ -1936,7 +2042,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-11-28.1";
+const BOARD_VERSION = "2026-12-01.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2567,6 +2673,235 @@ function downloadQueueReport(xlsx, state, now) {
     else if (view === "station") updateStation();
     else if (view === "display") updateDisplay();
     else if (view === "kiosk") updateKiosk();
+    if (preprint) { if (view === "desk") renderPreprintParts(); else { preprint = null; renderPreprint(); } }
+  }
+
+  // ---------- 🖨 Pre-printed queue numbers: slips printed ahead of time for a day, with their numbers kept ----------
+  const PREPRINT_KEY = "thsc-queue-preprint";
+  const PREPRINT_PAPERS = [["a4", "A4 (210 × 297 mm)", 210, 297], ["letter", "Letter / Short bond (8.5 × 11 in)", 216, 279], ["long", "Long bond (8.5 × 13 in)", 216, 330], ["legal", "Legal (8.5 × 14 in)", 216, 356], ["a5", "A5 (148 × 210 mm)", 148, 210]];
+  const PREPRINT_SLIPS = [["s", "Small", 50, 30], ["m", "Medium", 70, 45], ["l", "Large", 90, 60]];
+  const PREPRINT_STYLE = { R: ["", "#2f281c"], PL: ["PRIORITY LANE", "#9a6a00"], H: ["HMO PATIENT", "#5b3f8c"], P1: ["CLINIC 1", "#1d5a55"], P2: ["CLINIC 2", "#1d5a55"], P3: ["CLINIC 3", "#1d5a55"] };
+  const PREPRINT_MARGIN = 8;
+  let preprint = null; // the open dialog's choices, or null
+  const addDay = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const longDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const groupName = (g) => (g === "R" ? "Regular" : g === "PL" ? "Priority lane" : g === "H" ? "HMO" : `${clinicOf(g)} walk-in`);
+  function preprintSaved() {
+    let saved = {};
+    try { saved = JSON.parse(readSetting(PREPRINT_KEY) || "{}") || {}; } catch { saved = {}; }
+    return { paper: "a4", landscape: false, slip: "m", cw: 70, ch: 45, logo: true, date: true, info: true, cut: true, where: "pc", printer: "", ...saved };
+  }
+  function preprintSave() {
+    const { paper, landscape, slip, cw, ch, logo, date, info, cut, where, printer } = preprint;
+    writeSetting(PREPRINT_KEY, JSON.stringify({ paper, landscape, slip, cw, ch, logo, date, info, cut, where, printer }));
+  }
+  /** The first number not printed yet for that day and numbering (and not given yet, for today). */
+  function preprintFirstFree(day, group) {
+    const kept = (state.reserved ?? []).filter((r) => r.day === day && r.group === group);
+    const after = kept.length ? Math.max(...kept.map((r) => r.to)) + 1 : 1;
+    return day === state.day ? Math.max(after, nextNumber(state, group)) : after;
+  }
+  /** Where the slips go on the paper: columns, rows and the centred start, in millimetres. */
+  function preprintGeometry(o) {
+    const paper = PREPRINT_PAPERS.find((p) => p[0] === o.paper) ?? PREPRINT_PAPERS[0];
+    let [W, H] = [paper[2], paper[3]];
+    if (o.landscape) [W, H] = [H, W];
+    const preset = PREPRINT_SLIPS.find((s) => s[0] === o.slip);
+    const sw = preset ? preset[2] : Math.min(200, Math.max(30, Number(o.cw) || 70));
+    const sh = preset ? preset[3] : Math.min(200, Math.max(20, Number(o.ch) || 45));
+    const cols = Math.max(0, Math.floor((W - 2 * PREPRINT_MARGIN) / sw));
+    const rows = Math.max(0, Math.floor((H - 2 * PREPRINT_MARGIN) / sh));
+    return { W, H, sw, sh, cols, rows, per: cols * rows, ox: (W - cols * sw) / 2, oy: (H - rows * sh) / 2, paper };
+  }
+  /** One slip, sized in millimetres from the slip size. */
+  function preprintSlipHtml(o, g, label, group, day) {
+    const u = Math.min(g.sw, g.sh * 1.55);
+    const [tag, color] = PREPRINT_STYLE[group] ?? PREPRINT_STYLE.R;
+    const big = label.length > 6 ? 0.17 : label.length > 3 ? 0.2 : 0.28;
+    return `<div class="sl" style="width:${g.sw}mm;height:${g.sh}mm;gap:${(u * 0.012).toFixed(2)}mm${o.cut ? "" : ";border-color:transparent"}">`
+      + (o.logo ? `<div class="c" style="font-size:${(u * 0.04).toFixed(2)}mm"><img src="${LOGO}" alt="">${esc(clinicNameOf(state.settings).toUpperCase())}</div>` : "")
+      + `<div class="k" style="font-size:${(u * 0.045).toFixed(2)}mm">QUEUE NUMBER</div>`
+      + `<div class="n" style="font-size:${(u * big).toFixed(2)}mm;color:${color}">${esc(label)}</div>`
+      + (tag ? `<div class="g" style="font-size:${(u * 0.042).toFixed(2)}mm;background:${color}">${tag}</div>` : "")
+      + (o.date ? `<div class="d" style="font-size:${(u * 0.055).toFixed(2)}mm">${esc(longDay(day))}</div>` : "")
+      + (o.info && g.sh >= 35 ? `<div class="i" style="font-size:${(u * 0.042).toFixed(2)}mm">Please wait. Watch the TV for your number.</div>` : "")
+      + `</div>`;
+  }
+  const PREPRINT_CSS = `.pg{position:relative;overflow:hidden;background:#fff;break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}
+.gr{position:absolute;display:grid}.sl{box-sizing:border-box;border:.2mm dashed #a89a7d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;color:#2f281c;font-family:Arial,Helvetica,sans-serif;line-height:1.15}
+.sl .c{display:flex;align-items:center;gap:.3em;font-weight:800;letter-spacing:.06em;color:#8b6512;white-space:nowrap}.sl .c img{height:1.6em}
+.sl .k{letter-spacing:.14em;font-weight:700;color:#756b59}.sl .n{font-family:Consolas,"Courier New",monospace;font-weight:800;line-height:1}
+.sl .g{color:#fff;font-weight:800;letter-spacing:.1em;border-radius:99px;padding:.15em .8em;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sl .d{font-weight:700}.sl .i{color:#756b59}`;
+  /** The pages of slips; each page is W × H mm with the slips centred. */
+  function preprintPagesHtml(o, g, labels, group, day) {
+    const pages = [];
+    for (let i = 0; i < labels.length; i += g.per) {
+      const slips = labels.slice(i, i + g.per).map((label) => preprintSlipHtml(o, g, label, group, day)).join("");
+      pages.push(`<div class="pg" style="width:${g.W}mm;height:${g.H}mm"><div class="gr" style="left:${g.ox}mm;top:${g.oy}mm;grid-template-columns:repeat(${g.cols},${g.sw}mm);grid-auto-rows:${g.sh}mm">${slips}</div></div>`);
+    }
+    return pages.join("");
+  }
+  function preprintRange() {
+    const from = Math.round(Number(preprint.from)), to = Math.round(Number(preprint.to));
+    return from >= 1 && to >= from && to <= 999 ? { from, to, count: to - from + 1 } : null;
+  }
+  function openPreprint() {
+    const group = PREPRINT_GROUPS.includes(tabGroup()) ? tabGroup() : "R";
+    const day = addDay(state.day, 1);
+    const from = preprintFirstFree(day, group);
+    preprint = { ...preprintSaved(), day, group, from, to: Math.min(999, from + 49) };
+    renderPreprint();
+  }
+  function renderPreprint() {
+    let box = $("#preprint-modal");
+    if (!preprint) { box?.remove(); return; }
+    if (!box) { box = document.createElement("div"); box.id = "preprint-modal"; document.body.appendChild(box); }
+    const o = preprint;
+    const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+    box.innerHTML = `<div class="modal-bg" data-act="preprintCloseBg"><section class="panel modal pp" role="dialog" aria-label="Pre-printed queue numbers">
+      <div class="panel-h"><div><h2>🖨 Pre-printed queue numbers</h2><p>Print numbered slips ahead of time, for a chosen day. The numbers are kept for the slips: the kiosk, QR check-in and Queue number button skip them.</p></div><button type="button" class="btn sm ghost" data-act="preprintClose" aria-label="Close">✕</button></div>
+      <div class="panel-b pp-grid">
+        <div class="pp-form">
+          <label class="pp-l" for="pp-day">Date on the slips</label><input type="date" id="pp-day" data-pp="day" value="${esc(o.day)}" min="${esc(state.day)}">
+          <label class="pp-l" for="pp-group">Numbers</label>
+          <select id="pp-group" data-pp="group">${PREPRINT_GROUPS.map((g) => opt(g, `${groupName(g)} (${groupLabel(state.settings, g, 1)} …)`, o.group)).join("")}</select>
+          <div class="pp-row"><label>From<input type="number" min="1" max="999" data-pp="from" value="${esc(o.from)}"></label><label>To<input type="number" min="1" max="999" data-pp="to" value="${esc(o.to)}"></label></div>
+          <label class="pp-l" for="pp-paper">Paper size</label>
+          <select id="pp-paper" data-pp="paper">${PREPRINT_PAPERS.map((p) => opt(p[0], p[1], o.paper)).join("")}</select>
+          <div class="pp-seg"><button type="button" data-ppset="landscape" data-v="0" class="${o.landscape ? "" : "on"}">▯ Portrait</button><button type="button" data-ppset="landscape" data-v="1" class="${o.landscape ? "on" : ""}">▭ Landscape</button></div>
+          <label class="pp-l">Slip size</label>
+          <div class="pp-seg">${PREPRINT_SLIPS.map((s) => `<button type="button" data-ppset="slip" data-v="${s[0]}" class="${o.slip === s[0] ? "on" : ""}">${s[1]}<small>${s[2]}×${s[3]} mm</small></button>`).join("")}<button type="button" data-ppset="slip" data-v="c" class="${o.slip === "c" ? "on" : ""}">Custom<small>mm</small></button></div>
+          <div class="pp-row${o.slip === "c" ? "" : " hidden"}" id="pp-custom"><label>Width (mm)<input type="number" min="30" max="200" data-pp="cw" value="${esc(o.cw)}"></label><label>Height (mm)<input type="number" min="20" max="200" data-pp="ch" value="${esc(o.ch)}"></label></div>
+          <label class="pp-l">On each slip</label>
+          ${[["logo", "Clinic logo and name"], ["date", "Date (valid on this day only)"], ["info", "\"Watch the TV for your number\" (not on small slips)"], ["cut", "Cut lines"]].map(([k, l]) => `<label class="pp-chk"><input type="checkbox" data-pp="${k}"${o[k] ? " checked" : ""}> ${l}</label>`).join("")}
+          <label class="pp-l">Printer</label>
+          <div class="pp-seg"><button type="button" data-ppset="where" data-v="pc" class="${o.where === "pc" ? "on" : ""}">🖥 This computer</button><button type="button" data-ppset="where" data-v="srv" class="${o.where === "srv" ? "on" : ""}">🗄 Queue server printer</button></div>
+          <div id="pp-where"></div>
+          <div class="pp-fit" id="pp-fit"></div>
+          <div class="pp-btns"><button type="button" class="btn outline" data-act="preprintClose">Cancel</button><button type="button" class="btn" id="pp-go" data-act="preprintPrint">🖨 Print…</button></div>
+          <div id="pp-kept"></div>
+        </div>
+        <div class="pp-prev"><p class="pp-k" id="pp-k"></p><div class="pp-sheet" id="pp-sheet"></div></div>
+      </div></section></div>`;
+    renderPreprintParts();
+  }
+  /** The parts that follow the choices: printer list, how many fit, the preview and the numbers already kept. */
+  function renderPreprintParts() {
+    if (!preprint || !$("#pp-fit")) return;
+    const o = preprint;
+    const g = preprintGeometry(o);
+    const range = preprintRange();
+    const where = $("#pp-where");
+    if (o.where === "pc") {
+      where.innerHTML = `<p class="pp-hint">Opens this computer's print window: choose any printer installed on this PC. Set <b>Scale: 100% / Actual size</b> and <b>Margins: None</b>, so the slips come out the right size.</p>`;
+      $("#pp-go").textContent = "🖨 Print…";
+    } else if (sync.mode !== "server") {
+      where.innerHTML = `<p class="pp-hint err">Printing on the queue server needs the clinic's queue server (Sync setup).</p>`;
+    } else if (serverPrinters === null || serverPrinters.loading) {
+      where.innerHTML = `<p class="pp-hint">Looking for the queue server's printers…</p>`;
+      if (serverPrinters === null) {
+        serverPrinters = { loading: true };
+        const pin = readSetting(PIN_KEY);
+        fetch(`${syncServer()}/api/print`, { cache: "no-store", headers: pin ? { "x-queue-pin": pin } : {} }).then((r) => r.json())
+          .then((body) => { serverPrinters = body; }).catch(() => { serverPrinters = { error: "The printer list could not be loaded." }; }).finally(() => renderPreprintParts());
+      }
+    } else {
+      const list = (Array.isArray(serverPrinters.printers) ? serverPrinters.printers : []).filter((p) => p.kind !== "port");
+      const receipt = state.settings.slipPrinter || "";
+      if (!o.printer || !list.some((p) => p.id === o.printer && p.id !== receipt)) o.printer = list.find((p) => p.id !== receipt)?.id ?? "";
+      where.innerHTML = list.length
+        ? `<div class="pp-list">${list.map((p) => p.id === receipt
+          ? `<label class="off" title="Receipt printers print one slip at a time, not sheets"><input type="radio" disabled> 🧾 ${esc(p.name)}<small>receipt · slips only</small></label>`
+          : `<label class="${p.id === o.printer ? "on" : ""}"><input type="radio" name="pp-printer" data-pp="printer" value="${esc(p.id)}"${p.id === o.printer ? " checked" : ""}> 🖨 ${esc(p.name)}</label>`).join("")}</div>
+          <p class="pp-hint">Printers installed on the queue server computer. Prints right away, without a print window. <a href="#" data-act="preprintRefresh">🔄 Refresh list</a></p>`
+        : `<p class="pp-hint err">${esc(serverPrinters.error || (serverPrinters.available === false ? "Printing on the server works only on the clinic's own queue server." : "No printers were found on the queue server."))} <a href="#" data-act="preprintRefresh">🔄 Refresh list</a></p>`;
+      $("#pp-go").textContent = o.printer ? `🖨 Print on ${list.find((p) => p.id === o.printer)?.name ?? o.printer}` : "🖨 Print";
+    }
+    const pages = range && g.per ? Math.ceil(range.count / g.per) : 0;
+    $("#pp-fit").className = `pp-fit${!range || !g.per ? " err" : ""}`;
+    $("#pp-fit").innerHTML = !g.per ? "The slips are bigger than the paper. Choose a smaller slip or a bigger paper."
+      : !range ? "Choose numbers from 1 to 999, the first one not above the last."
+      : `<b>${g.per}</b> slips per page (${g.cols} × ${g.rows})<br>${range.count} number${range.count === 1 ? "" : "s"} (${esc(groupLabel(state.settings, o.group, range.from))} – ${esc(groupLabel(state.settings, o.group, range.to))}) → <b>${pages}</b> page${pages === 1 ? "" : "s"}`;
+    $("#pp-k").textContent = `${g.paper[1].split(" (")[0]} · ${o.landscape ? "Landscape" : "Portrait"} · slips ${g.sw} × ${g.sh} mm · page 1${pages > 1 ? ` of ${pages}` : ""}`;
+    // Page 1 drawn in millimetres, then scaled to fit the preview.
+    const sheet = $("#pp-sheet");
+    const labels = range && g.per ? Array.from({ length: Math.min(range.count, g.per) }, (_, i) => groupLabel(state.settings, o.group, range.from + i)) : [];
+    const mmPx = 96 / 25.4;
+    const scale = Math.min(560 / (g.W * mmPx), 760 / (g.H * mmPx));
+    sheet.style.width = `${g.W * mmPx * scale}px`; sheet.style.height = `${g.H * mmPx * scale}px`;
+    sheet.innerHTML = `<style>${PREPRINT_CSS}</style><div style="transform:scale(${scale});transform-origin:0 0">${labels.length ? preprintPagesHtml(o, g, labels, o.group, o.day) : `<div class="pg" style="width:${g.W}mm;height:${g.H}mm"></div>`}</div>`;
+    // Numbers already kept for slips, today and later.
+    const kept = (state.reserved ?? []).filter((r) => r.day >= state.day).sort((a, b) => a.day.localeCompare(b.day) || a.group.localeCompare(b.group) || a.from - b.from);
+    $("#pp-kept").innerHTML = kept.length ? `<p class="pp-l">Numbers kept for pre-printed slips</p><ul class="pp-kept">${kept.map((r) => {
+      const arrived = r.day === state.day ? state.visits.filter((v) => v.preprinted && visitGroup(v) === r.group && v.seq >= r.from && v.seq <= r.to && !v.cancelled).length : 0;
+      return `<li><span><b>${esc(groupLabel(state.settings, r.group, r.from))} – ${esc(groupLabel(state.settings, r.group, r.to))}</b> · ${esc(longDay(r.day))}${r.day === state.day ? ` · ${arrived} arrived` : ""}</span><button type="button" class="btn icon ghost" data-act="preprintCancel" data-id="${esc(r.id)}" title="Stop keeping these numbers (for slips that were not handed out)">✕</button></li>`;
+    }).join("")}</ul>` : "";
+  }
+  document.addEventListener("submit", (event) => {
+    if (event.target.id !== "pre-form") return;
+    event.preventDefault();
+    const input = $("#pre-num");
+    const slip = parseSlipNumber(state.settings, input.value);
+    if (!slip) { toast("Type the number on the slip, e.g. 05, PL-03 or HMO-02.", true); input.focus(); return; }
+    dispatch({ type: "arrivePreprinted", group: slip.group, seq: slip.seq }, (r) => `${r.label} is in Waiting to register.`).then((r) => { if (r.ok) input.value = ""; input.focus(); });
+  });
+  document.addEventListener("input", (event) => {
+    const el = event.target.closest?.("[data-pp]");
+    if (!el || !preprint) return;
+    const key = el.dataset.pp;
+    preprint[key] = el.type === "checkbox" ? el.checked : el.value;
+    if (key === "day" || key === "group") {
+      const from = preprintFirstFree(preprint.day, preprint.group);
+      const span = (preprintRange()?.count ?? 50) - 1;
+      preprint.from = from; preprint.to = Math.min(999, from + span);
+      document.querySelector('[data-pp="from"]').value = preprint.from; document.querySelector('[data-pp="to"]').value = preprint.to;
+    }
+    if (key !== "day" && key !== "group" && key !== "from" && key !== "to") preprintSave();
+    renderPreprintParts();
+  });
+  document.addEventListener("click", (event) => {
+    const el = event.target.closest?.("[data-ppset]");
+    if (!el || !preprint) return;
+    const key = el.dataset.ppset;
+    preprint[key] = key === "landscape" ? el.dataset.v === "1" : el.dataset.v;
+    el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
+    $("#pp-custom")?.classList.toggle("hidden", preprint.slip !== "c");
+    preprintSave();
+    renderPreprintParts();
+  });
+  async function printPreprint() {
+    const o = preprint;
+    const g = preprintGeometry(o);
+    const range = preprintRange();
+    if (!range || !g.per) { toast(!g.per ? "The slips are bigger than the paper." : "Choose numbers from 1 to 999.", true); return; }
+    if (o.where === "srv" && !o.printer) { toast("Choose a printer of the queue server, or print on this computer.", true); return; }
+    const first = groupLabel(state.settings, o.group, range.from), last = groupLabel(state.settings, o.group, range.to);
+    const labels = Array.from({ length: range.count }, (_, i) => groupLabel(state.settings, o.group, range.from + i));
+    // The print window is opened right away (before waiting for the server), so the browser does not block it.
+    const win = o.where === "pc" ? window.open("", "thsc-preprint", "width=900,height=760") : null;
+    if (o.where === "pc" && !win) { toast("The browser blocked the print window — allow pop-ups for this page.", true); return; }
+    const kept = await dispatch({ type: "reserveNumbers", day: o.day, group: o.group, from: range.from, to: range.to }, false);
+    if (!kept.ok) { win?.close(); toast(kept.error, true); return; }
+    if (o.where === "pc") {
+      win.document.open();
+      win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Pre-printed queue numbers ${esc(first)}–${esc(last)}</title><style>@page{size:${g.W}mm ${g.H}mm;margin:0}html,body{margin:0;background:#fff}${PREPRINT_CSS}</style></head><body>${preprintPagesHtml(o, g, labels, o.group, o.day)}<script>window.onload = function () { window.focus(); window.print(); };<\/script></body></html>`);
+      win.document.close();
+      toast(`${first} – ${last} are kept for ${longDay(o.day)}. Print them in the print window.`);
+    } else {
+      toast(`Printing ${first} – ${last} on the queue server…`);
+      const pin = readSetting(PIN_KEY);
+      const [tag, color] = PREPRINT_STYLE[o.group] ?? PREPRINT_STYLE.R;
+      try {
+        const response = await fetch(`${syncServer()}/api/print`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...(pin ? { "x-queue-pin": pin } : {}) },
+          body: JSON.stringify({ sheet: { printer: o.printer, paper: o.paper, landscape: Boolean(o.landscape), slipW: g.sw, slipH: g.sh, labels, tag, color, date: o.date ? longDay(o.day) : "", logo: Boolean(o.logo), info: Boolean(o.info) && g.sh >= 35, cut: Boolean(o.cut) } }) });
+        const body = await response.json();
+        toast(body.ok ? `${first} – ${last} printed on ${o.printer} (kept for ${longDay(o.day)}).` : body.error || "The slips could not be printed.", !body.ok);
+      } catch {
+        toast("The queue server could not be reached, so nothing was printed. The numbers are kept: print them again later.", true);
+      }
+    }
+    preprint = null;
+    renderPreprint();
   }
 
   // ---------- 💬 Messages: what patients write to the clinic's Telegram bot, and the staff's replies ----------
@@ -3394,7 +3729,7 @@ function downloadQueueReport(xlsx, state, now) {
                 : isClinicTab()
                 ? `<div class="gen" style="grid-template-columns:1fr"><button class="btn" data-act="arrive" data-kind="${deskTab}" id="arr-clinic" style="background:var(--cat)">🎫 ${clinicOf(deskTab)} number</button></div><p style="margin:6px 0 0;font-size:12px;color:var(--muted)">For ${clinicOf(deskTab)} patients who were not pre-registered (numbers ${esc(prefixOf(state?.settings, deskTab))}01 …). Pre-registered patients get their own numbers (${esc(prefixOf(state?.settings, prescheduledKind(deskTab)))}01 …): use 📅 Pre-register in Step 2.</p>`
                 : `<div class="gen" style="grid-template-columns:1fr"><button class="btn" data-act="arrive" data-kind="W" id="arr-reg">🎫 Queue number</button></div><p style="margin:6px 0 0;font-size:12px;color:var(--muted)">Walk-in or scheduled is chosen at registration.</p>`}
-              <div class="toggles${isProcTab() ? " hidden" : ""}"><button type="button" class="tog" id="arr-new" data-act="togArrNew" aria-pressed="false"><span class="box">✓</span><span><b>New patient</b><small>First visit to THSC</small></span></button><button type="button" class="tog" id="arr-prio" data-act="togArrPrio" aria-pressed="false"><span class="box">✓</span><span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></button></div><div class="gen-opts${isProcTab() ? " hidden" : ""}" style="justify-content:flex-end"><label><input type="checkbox" id="arr-print">Print a slip for each number</label></div>
+              <div class="toggles${isProcTab() ? " hidden" : ""}"><button type="button" class="tog" id="arr-new" data-act="togArrNew" aria-pressed="false"><span class="box">✓</span><span><b>New patient</b><small>First visit to THSC</small></span></button><button type="button" class="tog" id="arr-prio" data-act="togArrPrio" aria-pressed="false"><span class="box">✓</span><span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></button></div><div class="gen-opts${isProcTab() ? " hidden" : ""}" style="justify-content:flex-end"><label><input type="checkbox" id="arr-print">Print a slip for each number</label></div>${isProcTab() ? "" : `<div class="pre-row"><form class="pre-form" id="pre-form" autocomplete="off"><label for="pre-num" title="A patient hands in a pre-printed slip: type its number to put it in Waiting to register">🎟 Pre-printed slip</label><input id="pre-num" placeholder="e.g. ${esc(groupLabel(state?.settings, tabGroup(), 5))}"><button type="submit" class="btn sm">✅ Arrived</button></form><button type="button" class="btn sm outline" data-act="preprintOpen">🖨 Pre-printed numbers</button></div>`}
               <div id="newnum"></div>
               <p class="sub" id="reg-count"></p>
               <ul class="cards" id="arrivals"></ul>
@@ -6050,6 +6385,16 @@ function downloadQueueReport(xlsx, state, now) {
           if (printed.ok) toast(`${arrivalLabel(v)} slip printed on ${state.settings.slipPrinter}.`);
           else { toast(`${printed.error || "The server printer is not available."} Printing from this computer instead.`, true); browserPrint(); }
         });
+        break;
+      }
+      case "preprintOpen": openPreprint(); break;
+      case "preprintClose": preprint = null; renderPreprint(); break;
+      case "preprintCloseBg": if (event.target === el) { preprint = null; renderPreprint(); } break;
+      case "preprintPrint": void printPreprint(); break;
+      case "preprintRefresh": event.preventDefault(); serverPrinters = null; renderPreprintParts(); break;
+      case "preprintCancel": {
+        const r = (state.reserved ?? []).find((x) => x.id === id);
+        if (r && confirm(`Stop keeping ${groupLabel(state.settings, r.group, r.from)} – ${groupLabel(state.settings, r.group, r.to)} for ${longDay(r.day)}?\n\nDo this only if those slips were not handed out: their numbers can then be given to other patients.`)) dispatch({ type: "cancelReservation", id }, "Those numbers are no longer kept.");
         break;
       }
       case "printPrereg": {

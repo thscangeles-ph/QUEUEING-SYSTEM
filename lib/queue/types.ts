@@ -66,6 +66,8 @@ export type Visit = {
   lane?: "PL";
   /** The regular number this patient had before moving to the priority lane at registration (not given to anyone else today). */
   laneFrom?: number;
+  /** Came with a pre-printed slip (Pre-printed numbers): the number was printed ahead of time. */
+  preprinted?: boolean;
   /** First visit to the clinic. */
   newPatient?: boolean;
   /** HMO patients: the HMO company and the LOA / approval number. Staff only; never sent to the TV or phones. */
@@ -223,6 +225,12 @@ export type SmsSettings = {
 
 export type AnnounceLanguage = "en" | "en+fil" | "fil";
 
+/**
+ * Numbers printed ahead of time on paper slips (Pre-printed numbers), for one day: kept for those slips, so the kiosk,
+ * the QR check-in and the desk skip them. A slip's number joins the queue when the Concierge marks it arrived.
+ */
+export type Reservation = { id: string; day: string; group: NumberGroup; from: number; to: number; createdAt: number };
+
 export type QueueState = {
   day: string;
   nextSeq: number;
@@ -236,6 +244,8 @@ export type QueueState = {
   cards: Card[];
   announcements: Announcement[];
   settings: Settings;
+  /** Numbers kept for pre-printed slips, today's and later days'. */
+  reserved?: Reservation[];
 };
 
 export type VisitInput = {
@@ -262,6 +272,9 @@ export type QueueAction =
   | { type: "issueCard"; card?: number }
   | { type: "callCard"; card?: number }
   | { type: "removeCard"; card: number }
+  | { type: "reserveNumbers"; day: string; group: NumberGroup; from: number; to: number }
+  | { type: "cancelReservation"; id: string }
+  | { type: "arrivePreprinted"; group: NumberGroup; seq: number }
   | { type: "arrive"; kind: PatientKind; priority?: boolean; newPatient?: boolean; name?: string; mobile?: string; purposes?: string[] }
   /** Calls the next number of one numbering (group) to register; hmo is the older way to say group H (true) or R (false). */
   | { type: "callRegistration"; visitId?: string; hmo?: boolean; group?: NumberGroup }

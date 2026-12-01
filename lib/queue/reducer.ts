@@ -165,6 +165,9 @@ export function freshQueue(state: QueueState, now: number): QueueState {
     const group = numberGroup(visit.kind) as Exclude<NumberGroup, "R" | "H">;
     next.nextClinicSeq = { ...next.nextClinicSeq, [group]: Math.max(next.nextClinicSeq?.[group] ?? 1, visit.seq + 1) };
   }
+  // Numbers printed ahead of time stay kept for their day (today's too, after Clear today's queue).
+  const reserved = (state.reserved ?? []).filter((item) => item.day >= next.day);
+  if (reserved.length) next.reserved = structuredClone(reserved);
   return next;
 }
 
@@ -317,11 +320,44 @@ export function nextNumber(state: QueueState, numbering: NumberGroup | boolean):
   const used = new Set(state.visits.filter((visit) => visitGroup(visit) === group && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))).map((visit) => visit.seq));
   // A regular number whose patient moved to the priority lane stays taken (their slip still shows it).
   if (group === "R") state.visits.forEach((visit) => { if (visit.laneFrom) used.add(visit.laneFrom); });
+  // Numbers printed ahead of time for today are kept for their slips.
+  for (const seq of reservedSeqs(state, group)) used.add(seq);
   for (let seq = 1; seq < next; seq += 1) if (!used.has(seq)) return seq;
   // After a clinic is cleared, a patient still busy elsewhere (e.g. at the laboratory) keeps their number.
   let seq = next;
   while (used.has(seq)) seq += 1;
   return seq;
+}
+
+/** The numberings that can be printed ahead of time: regular, priority lane, HMO and the Clinic 1–3 walk-in numbers. */
+export const PREPRINT_GROUPS: readonly NumberGroup[] = ["R", "PL", "H", "P1", "P2", "P3"];
+/** The tag of a numbering without its dash ("" for the regular numbers): "PL", "HMO", "CL1" … */
+export const numberTagOf = (settings: Settings | undefined, group: NumberGroup) => (group === "R" ? "" : settings?.numberTags?.[group] || DEFAULT_NUMBER_TAGS[group]);
+/** A number as printed: "05", "PL-05", "HMO-05", "CL1-05". */
+export const groupLabel = (settings: Settings | undefined, group: NumberGroup, seq: number) => `${group === "R" ? "" : `${numberTagOf(settings, group)}-`}${pad2(seq)}`;
+/** The numbers kept for pre-printed slips of a numbering on a day (today by default). */
+export function reservedSeqs(state: QueueState, group: NumberGroup, day = state.day): Set<number> {
+  const seqs = new Set<number>();
+  for (const item of state.reserved ?? []) if (item.day === day && item.group === group) for (let seq = item.from; seq <= item.to; seq += 1) seqs.add(seq);
+  return seqs;
+}
+/** Whether today's queue already has this number (given, or kept by a patient who moved to the priority lane). */
+function numberTaken(state: QueueState, group: NumberGroup, seq: number) {
+  return state.visits.some((visit) => (visitGroup(visit) === group && visit.seq === seq && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))) || (group === "R" && visit.laneFrom === seq));
+}
+/** A slip's number as typed by the Concierge ("05", "PL-03", "hmo 2", "CL1-04") → its numbering and number, or null. */
+export function parseSlipNumber(settings: Settings | undefined, text: unknown): { group: NumberGroup; seq: number } | null {
+  const typed = String(text ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+  const plain = /^\d{1,3}$/.exec(typed);
+  if (plain) return Number(typed) ? { group: "R", seq: Number(typed) } : null;
+  // Longest tag first, so "CL1" is not read as "CL" + "1…".
+  const tagged = PREPRINT_GROUPS.filter((group) => group !== "R").map((group) => ({ group, tag: numberTagOf(settings, group).toUpperCase() })).sort((a, b) => b.tag.length - a.tag.length);
+  for (const { group, tag } of tagged) {
+    if (!typed.startsWith(tag)) continue;
+    const rest = /^[\s-]*(\d{1,3})$/.exec(typed.slice(tag.length));
+    if (rest && Number(rest[1])) return { group, seq: Number(rest[1]) };
+  }
+  return null;
 }
 
 const counterOf = (state: QueueState, group: NumberGroup) => (group === "R" ? state.nextSeq : group === "H" ? state.nextHmoSeq ?? 1 : state.nextClinicSeq?.[group] ?? 1);
@@ -331,14 +367,14 @@ function setCounter(state: QueueState, group: NumberGroup, value: number) {
   else state.nextClinicSeq = { ...state.nextClinicSeq, [group]: value };
 }
 
-function newVisit(state: QueueState, kind: PatientKind, priority: boolean, newPatient: boolean, now: number, source: Visit["source"]): Visit | string {
+function newVisit(state: QueueState, kind: PatientKind, priority: boolean, newPatient: boolean, now: number, source: Visit["source"], seq?: number): Visit | string {
   // Regular patients in the priority lane (Senior, PWD, pregnant) count on their own: PL-01, PL-02 …
   const lane = numberGroup(kindOf(kind)) === "R" && priority;
   const group: NumberGroup = lane ? "PL" : numberGroup(kindOf(kind));
   if (state.visits.filter((visit) => visitGroup(visit) === group).length >= 999) return "The daily queue limit of 999 patients has been reached.";
   const visit: Visit = {
     id: newId(),
-    seq: nextNumber(state, group),
+    seq: seq ?? nextNumber(state, group),
     kind: kindOf(kind),
     prefix: lane ? laneTag(state.settings) : prefixOf(state.settings, kindOf(kind)),
     ...(lane ? { lane: "PL" as const } : {}),
@@ -600,6 +636,45 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
     case "removeCard": {
       state.cards = state.cards.filter((card) => card.number !== action.card);
       return { ok: true };
+    }
+    case "reserveNumbers": {
+      // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
+      const group = action.group;
+      if (!PREPRINT_GROUPS.includes(group)) return fail("Choose Regular, Priority lane, HMO or Clinic 1–3 numbers.");
+      const day = String(action.day ?? "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < state.day) return fail("Choose today or a later day for the slips.");
+      const from = Math.round(Number(action.from));
+      const to = Math.round(Number(action.to));
+      if (!(from >= 1 && to >= from && to <= 999)) return fail("Choose numbers from 1 to 999, the first one not above the last.");
+      if (to - from + 1 > 500) return fail("Print at most 500 numbers at a time.");
+      if (day === state.day) {
+        for (let seq = from; seq <= to; seq += 1) {
+          if (numberTaken(state, group, seq) && !reservedSeqs(state, group).has(seq)) return fail(`${groupLabel(state.settings, group, seq)} is already given today. Start from ${groupLabel(state.settings, group, nextNumber(state, group))}.`);
+        }
+      }
+      // Printing the same numbers again (more copies) keeps them once.
+      const same = (state.reserved ?? []).some((item) => item.day === day && item.group === group && item.from === from && item.to === to);
+      if (!same) state.reserved = [...(state.reserved ?? []).filter((item) => item.day >= state.day), { id: newId(), day, group, from, to, createdAt: now }];
+      return { ok: true };
+    }
+    case "cancelReservation": {
+      const kept = (state.reserved ?? []).filter((item) => item.id !== action.id);
+      if (kept.length === (state.reserved ?? []).length) return fail("Those pre-printed numbers were not found.");
+      state.reserved = kept;
+      return { ok: true };
+    }
+    case "arrivePreprinted": {
+      // A patient hands in a pre-printed slip: its number joins Waiting to register.
+      const group = action.group;
+      const seq = Math.round(Number(action.seq));
+      if (!PREPRINT_GROUPS.includes(group) || !(seq >= 1 && seq <= 999)) return fail("Type the number on the slip, e.g. 05, PL-03 or HMO-02.");
+      const label = groupLabel(state.settings, group, seq);
+      if (!reservedSeqs(state, group).has(seq)) return fail(`${label} is not a pre-printed number for today. Check the date on the slip.`);
+      if (numberTaken(state, group, seq)) return fail(`${label} has already arrived.`);
+      const visit = newVisit(state, group === "R" || group === "PL" ? "W" : (group as PatientKind), group === "PL", false, now, "desk", seq);
+      if (typeof visit === "string") return fail(visit);
+      visit.preprinted = true;
+      return { ok: true, visitId: visit.id, label: arrivalLabel(visit) };
     }
     case "arrive": {
       // The kiosk also sends the patient's name and cellphone, so the Concierge does not type them.
