@@ -351,6 +351,12 @@ tr.cancelled td { opacity: .55; }
 .soon-at { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; background: #eef3fb; color: #2d5d9a; }
 .soon-at.busy { background: #fff2c8; color: #6f4e0a; } .soon-at.missed { background: #fde8eb; color: #9b1f35; }
 .soon-next { font-size: 12px; color: var(--muted); white-space: nowrap; }
+/* The patient's whole route: done ✓, where they are now, this station (here) and what comes after. */
+.soon-route { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; }
+.soon-route .rs { display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 2px 8px; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap; }
+.soon-route .rs b { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.soon-route .rs.done { background: #edf5e8; border-color: #cfe2c0; color: #41612c; } .soon-route .rs.now { background: #fff2c8; border-color: #e6c66b; color: #6f4e0a; font-weight: 700; }
+.soon-route .rs.here { background: #2f281c; border-color: #2f281c; color: #f0c864; font-weight: 700; } .soon-route .ar { color: #b8ab92; }
 .wlist.soon-list { max-height: 430px; overflow-y: auto; padding-right: 4px; }
 .wlist.served { max-height: 360px; overflow-y: auto; }
 .wlist .pos { width: 22px; text-align: right; color: var(--primary); font-weight: 700; }
@@ -2056,7 +2062,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-02.3";
+const BOARD_VERSION = "2026-12-02.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5151,8 +5157,14 @@ function downloadQueueReport(xlsx, state, now) {
       return `<span class="soon-at">📍 Waiting for ${name}${place ? ` · ${ord(place)} in line` : ""}</span>`;
     };
     const multi = codes.length > 1;
+    // Route: ✓ done · ● now (where they are) · ★ here (this station) · then the rest, in order.
+    const routeLine = ({ v, step, target }) => `<div class="soon-route" aria-label="Route">${v.steps.map((st) => {
+      const cls = st.status === "done" ? "done" : st === step ? "now" : st.station === target && st === v.steps.find((x, i) => i > v.steps.indexOf(step) && x.station === target) ? "here" : "";
+      const mark = cls === "done" ? "✓" : cls === "now" ? "●" : cls === "here" ? "★" : "";
+      return `<span class="rs ${cls}" title="${esc(nameOf(st.station))}${cls === "done" ? " · done" : cls === "now" ? " · now" : cls === "here" ? " · this station" : ""}">${mark ? `${mark} ` : ""}<b>${esc(st.station)}</b> ${esc(nameOf(st.station))}${cls === "here" ? " · here" : ""}</span>`;
+    }).join('<span class="ar">→</span>')}</div>`;
     return `<section class="panel"><div class="panel-h"><div><h2>🔜 Coming up · still at another station</h2><p>Patients who have ${esc(title)} later in their visit. They join your line when they finish where they are now.</p></div><span class="count">${rows.length}</span></div>
-      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span></li>`).join("")}</ul></div></section>`;
+      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span>${routeLine(r)}</li>`).join("")}</ul></div></section>`;
   }
   // Doctor's charges for the patient being seen, kept per patient until the consultation is finished.
   const billingDraft = {};
