@@ -20,7 +20,12 @@ export type Backend = {
   /** Past visits (the database only): the 📅 History page's search, and one visit with all its details. */
   history?(query: HistoryQuery): Promise<HistoryResult>;
   historyVisit?(day: string, id: string): Promise<unknown | null>;
+  /** Patients seen before (the database only), for filling in the registration: the latest details of each. */
+  patients?(q: string, limit?: number): Promise<PatientMatch[]>;
 };
+
+/** A patient from past visits: their latest name, cellphone, birthday, physician and HMO, and how often they came. */
+export type PatientMatch = { name: string; mobile: string; birthDate: string | null; age: number | null; physician: string | null; hmo: string | null; lastDay: string; visits: number };
 
 /** status: completed, cancelled (also removed and cleared), or open (not finished); kinds: patient kinds (W, S, H, P1 …). */
 export type HistoryQuery = { from: string; to: string; q?: string; kinds?: string[]; status?: "all" | "completed" | "cancelled" | "open"; limit?: number };
