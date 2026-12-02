@@ -196,6 +196,7 @@ export function sqliteBackend(dbFile: string, legacyQueueFile: string): Backend 
     },
     async patients(q: string, limit = 8): Promise<PatientMatch[]> {
       // One row per patient (same name and birthday), with their latest details; names that start with the text first.
+      // Registered patients count even when their day was cleared (Clear today's queue marks them removed in the history).
       const text = String(q ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
       if (text.length < 2) return [];
       const digits = text.replace(/\D/g, "");
@@ -205,7 +206,7 @@ export function sqliteBackend(dbFile: string, legacyQueueFile: string): Backend 
           SELECT name, mobile, birth_date AS birthDate, age, physician, hmo, day AS lastDay,
             count(*) OVER (PARTITION BY lower(trim(name)), coalesce(birth_date, '')) AS visits,
             row_number() OVER (PARTITION BY lower(trim(name)), coalesce(birth_date, '') ORDER BY day DESC, updated_at DESC) AS latest
-          FROM visits WHERE trim(name) != '' AND status NOT IN ('removed', 'cleared') AND ${match})
+          FROM visits WHERE trim(name) != '' AND (status NOT IN ('removed', 'cleared') OR registered_at IS NOT NULL) AND ${match})
         WHERE latest = 1 ORDER BY (name LIKE ?) DESC, lastDay DESC LIMIT ?`)
         .all(byMobile ? `%${digits.replace(/^63/, "0")}%` : `%${text}%`, `${text}%`, Math.min(Math.max(Number(limit) || 8, 1), 20)) as PatientMatch[];
       return rows.map((row) => ({ ...row, visits: Number(row.visits) }));
