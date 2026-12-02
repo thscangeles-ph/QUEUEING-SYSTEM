@@ -293,6 +293,12 @@ tr.cancelled td { opacity: .55; }
 .pp-btns { display: flex; gap: 8px; margin-top: 10px; } .pp-btns .btn { flex: 1; justify-content: center; }
 .pp-kept { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; } .pp-kept li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 9px; padding: 4px 4px 4px 10px; background: #fff; }
 .pp-prev { display: flex; flex-direction: column; align-items: center; gap: 8px; } .pp-k { align-self: stretch; margin: 0; color: var(--muted); font-weight: 600; font-size: 13px; } .pp-sheet { box-shadow: 0 10px 30px rgba(47,40,28,.18); overflow: hidden; background: #fff; }
+/* Patients seen before: suggestions under the registration name. */
+.sugg-wrap { position: relative; } .sugg-wrap .field { margin-bottom: 0; } .sugg-wrap { margin-bottom: 12px; }
+.sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(47,40,28,.18); max-height: 340px; overflow-y: auto; padding: 4px; }
+.sugg .sg { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 9px; padding: 7px 10px; font: inherit; cursor: pointer; } .sugg .sg:hover, .sugg .sg.on { background: #fff4d6; }
+.sugg .sg b { display: block; font-size: 14px; } .sugg .sg span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; } .sugg .sg em { font-style: normal; color: var(--primary); font-weight: 700; }
+.sugg .sg-k { margin: 2px 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .pre-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); } .pre-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; } .pre-row > .btn { margin-left: auto; } .pre-form label { font-size: 13px; font-weight: 700; white-space: nowrap; } .pre-form input { flex: 1; width: 70px; min-width: 60px; font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; }
 @media (max-width: 900px) { .pp-grid { grid-template-columns: 1fr; } }
 .modal-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(31,26,18,.55); display: grid; place-items: start center; padding: 40px 16px; overflow-y: auto; z-index: 40; }
@@ -2050,7 +2056,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-02.1";
+const BOARD_VERSION = "2026-12-02.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3760,7 +3766,7 @@ function downloadQueueReport(xlsx, state, now) {
                   <ul class="bulk-rows" id="bulk-rows"></ul>
                   <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="bulkSave" id="bulk-save" disabled>📅 Pre-register all</button><button type="button" class="btn sm ghost" data-act="bulkToggle">Cancel</button></div>
                 </div>` : ""}
-                <label class="field">Patient name<input type="text" id="reg-name" placeholder="Full name" autocomplete="off" required></label>
+                <div class="sugg-wrap"><label class="field">Patient name<input type="text" id="reg-name" placeholder="Full name — type 2 letters to find a past patient" autocomplete="off" required aria-autocomplete="list" aria-controls="reg-sugg"></label><div class="sugg hidden" id="reg-sugg" role="listbox" aria-label="Patients seen before"></div></div>
                 <div class="field bday-field">Birthday<em>Optional — the age is filled in from it</em><div class="bday-row">
                   <select id="reg-bday-day" aria-label="Day of birth"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select>
                   <select id="reg-bday-month" aria-label="Month of birth"><option value="">Month</option>${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}</select>
@@ -3809,7 +3815,29 @@ function downloadQueueReport(xlsx, state, now) {
       $("#reg-hmo").addEventListener("input", (e) => { form.hmo = e.target.value; });
       $("#reg-loa").addEventListener("input", (e) => { form.loa = e.target.value; });
     }
-    $("#reg-name").addEventListener("input", (e) => { form.name = e.target.value; syncSubmit(); });
+    $("#reg-name").addEventListener("input", (e) => { form.name = e.target.value; syncSubmit(); suggestPatients(e.target.value); });
+    // 🔎 Patients seen before: pick one to fill in the name, cellphone, birthday, physician (and HMO on the HMO tab).
+    const applyPatient = (p) => {
+      form.name = p.name; $("#reg-name").value = p.name;
+      if (p.mobile) { form.mobile = p.mobile; $("#reg-mobile").value = p.mobile; }
+      if (p.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(p.birthDate)) {
+        const [y, m, d] = p.birthDate.split("-");
+        form.bdayYear = y; form.bdayMonth = String(Number(m)); form.bdayDay = String(Number(d));
+        $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear;
+      } else if (p.age !== null && p.age !== undefined && !formBirthDate()) { form.age = String(p.age); $("#reg-age").value = form.age; }
+      if (p.physician) { form.physician = p.physician; $("#reg-physician").value = p.physician; }
+      if (p.hmo && $("#reg-hmo")) { form.hmo = p.hmo; $("#reg-hmo").value = p.hmo; }
+      syncBirthday(); syncSubmit(); closeSuggestions();
+      toast(`${p.name}: details from ${p.lastDay === state.day ? "today" : `the last visit (${formatBirthday(p.lastDay)})`} filled in. Check them with the patient.`);
+    };
+    $("#reg-sugg").addEventListener("mousedown", (e) => { const b = e.target.closest(".sg"); if (!b) return; e.preventDefault(); applyPatient(suggestions[Number(b.dataset.i)]); });
+    $("#reg-name").addEventListener("keydown", (e) => {
+      if (!suggestions.length || $("#reg-sugg").classList.contains("hidden")) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); suggestAt = (suggestAt + (e.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length; renderSuggestions(); }
+      else if (e.key === "Enter" && suggestAt >= 0) { e.preventDefault(); applyPatient(suggestions[suggestAt]); }
+      else if (e.key === "Escape") closeSuggestions();
+    });
+    $("#reg-name").addEventListener("blur", () => setTimeout(closeSuggestions, 150));
     $("#reg-mobile").addEventListener("input", (e) => { form.mobile = e.target.value; });
     $("#reg-notes").addEventListener("input", (e) => { form.notes = e.target.value; });
     $("#reg-appt")?.addEventListener("input", (e) => { form.appointment = e.target.value; });
@@ -3958,6 +3986,42 @@ function downloadQueueReport(xlsx, state, now) {
     updateDesk();
   }
   function syncSubmit() { const btn = $("#reg-submit"); if (btn) btn.disabled = registering || !form.name.trim() || !form.stations.length; }
+  // ---- 🔎 Patients seen before (registration name): today's visits, and past visits from the server's history ----
+  let suggestions = [], suggestAt = -1, suggestTimer = null, suggestAbort = null;
+  const patientKey = (p) => `${String(p.name).trim().toLowerCase()}|${p.birthDate || ""}`;
+  function closeSuggestions() { suggestions = []; suggestAt = -1; $("#reg-sugg")?.classList.add("hidden"); }
+  function renderSuggestions() {
+    const box = $("#reg-sugg");
+    if (!box) return;
+    if (!suggestions.length) { box.classList.add("hidden"); return; }
+    const q = String($("#reg-name")?.value ?? "").trim();
+    const mark = (name) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 || !q ? esc(name) : `${esc(name.slice(0, i))}<em>${esc(name.slice(i, i + q.length))}</em>${esc(name.slice(i + q.length))}`; };
+    box.innerHTML = `<p class="sg-k">Patients seen before · ↑ ↓ Enter to choose</p>` + suggestions.map((p, i) => `<button type="button" class="sg${i === suggestAt ? " on" : ""}" data-i="${i}" role="option" aria-selected="${i === suggestAt}"><b>${mark(p.name)}</b><span>${[
+      p.birthDate ? `🎂 ${esc(formatBirthday(p.birthDate))} · ${ageOn(p.birthDate, state.day)} y` : p.age !== null && p.age !== undefined ? `${esc(p.age)} y` : "",
+      p.mobile ? `📞 ${esc(p.mobile)}` : "", p.physician ? `🩺 ${esc(p.physician)}` : "", p.hmo ? `🏥 ${esc(p.hmo)}` : "",
+      p.lastDay === state.day ? "Today" : `Last visit ${esc(formatBirthday(p.lastDay))}${p.visits > 1 ? ` · ${p.visits} visits` : ""}`].filter(Boolean).join(" · ")}</span></button>`).join("");
+    box.classList.remove("hidden");
+  }
+  function suggestPatients(text) {
+    clearTimeout(suggestTimer);
+    const q = String(text ?? "").trim();
+    if (q.length < 2) { closeSuggestions(); return; }
+    // Today's patients right away (also without the server); the server's history after a short pause.
+    const today = state.visits.filter((v) => !v.cancelled && v.name && v.name.toLowerCase().includes(q.toLowerCase()))
+      .map((v) => ({ name: v.name, mobile: v.mobile, birthDate: v.birthDate || null, age: v.age ?? null, physician: v.requestingPhysician || null, hmo: v.hmo || null, lastDay: state.day, visits: 1 }));
+    const merge = (list) => { const seen = new Map(); for (const p of list) if (!seen.has(patientKey(p))) seen.set(patientKey(p), p); return [...seen.values()].slice(0, 8); };
+    suggestions = merge(today); suggestAt = -1; renderSuggestions();
+    if (sync.mode !== "server") return;
+    suggestTimer = setTimeout(async () => {
+      suggestAbort?.abort(); suggestAbort = new AbortController();
+      try {
+        const pin = readSetting(PIN_KEY);
+        const body = await (await fetch(`${syncServer()}/api/patients?q=${encodeURIComponent(q)}`, { cache: "no-store", signal: suggestAbort.signal, headers: pin ? { "x-queue-pin": pin } : {} })).json();
+        if (String($("#reg-name")?.value ?? "").trim() !== q || document.activeElement?.id !== "reg-name") return;
+        suggestions = merge([...today, ...(Array.isArray(body.patients) ? body.patients : [])]); suggestAt = -1; renderSuggestions();
+      } catch { /* aborted or offline: today's patients stay */ }
+    }, 250);
+  }
 
   /** The front desk's TV video sound control, kept in step with the shared settings. */
   function renderTvSound() {

@@ -3,7 +3,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { visitStatus } from "./format";
 import { arrivalLabel } from "./reducer";
-import type { Backend, HistoryQuery, HistoryResult, HistoryRow, Media, Stored } from "./server-store";
+import type { Backend, HistoryQuery, HistoryResult, HistoryRow, Media, PatientMatch, Stored } from "./server-store";
 import type { QueueState, Visit } from "./types";
 
 // The clinic server's database: one SQLite file (queue.db, beside the old queue.json) with Node.js's built-in SQLite,
@@ -193,6 +193,22 @@ export function sqliteBackend(dbFile: string, legacyQueueFile: string): Backend 
         created_at AS createdAt, registered_at AS registeredAt, finished_at AS finishedAt FROM visits WHERE ${filter} ORDER BY day DESC, created_at ASC LIMIT ?`).all(...params, limit) as HistoryRow[];
       const visits = Number(totals.visits ?? 0), completed = Number(totals.completed ?? 0), cancelled = Number(totals.cancelled ?? 0);
       return { rows, summary: { visits, completed, cancelled, open: visits - completed - cancelled, days: Number(totals.days ?? 0) } };
+    },
+    async patients(q: string, limit = 8): Promise<PatientMatch[]> {
+      // One row per patient (same name and birthday), with their latest details; names that start with the text first.
+      const text = String(q ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+      if (text.length < 2) return [];
+      const digits = text.replace(/\D/g, "");
+      const byMobile = digits.length >= 4 && digits.length === text.replace(/[\s()+-]/g, "").length;
+      const match = byMobile ? "REPLACE(REPLACE(REPLACE(mobile, ' ', ''), '-', ''), '+63', '0') LIKE ?" : "name LIKE ?";
+      const rows = db.prepare(`SELECT name, mobile, birthDate, age, physician, hmo, lastDay, visits FROM (
+          SELECT name, mobile, birth_date AS birthDate, age, physician, hmo, day AS lastDay,
+            count(*) OVER (PARTITION BY lower(trim(name)), coalesce(birth_date, '')) AS visits,
+            row_number() OVER (PARTITION BY lower(trim(name)), coalesce(birth_date, '') ORDER BY day DESC, updated_at DESC) AS latest
+          FROM visits WHERE trim(name) != '' AND status NOT IN ('removed', 'cleared') AND ${match})
+        WHERE latest = 1 ORDER BY (name LIKE ?) DESC, lastDay DESC LIMIT ?`)
+        .all(byMobile ? `%${digits.replace(/^63/, "0")}%` : `%${text}%`, `${text}%`, Math.min(Math.max(Number(limit) || 8, 1), 20)) as PatientMatch[];
+      return rows.map((row) => ({ ...row, visits: Number(row.visits) }));
     },
     async historyVisit(day: string, id: string) {
       const row = db.prepare("SELECT data FROM visits WHERE day = ? AND id = ?").get(day, id) as { data: string } | undefined;
