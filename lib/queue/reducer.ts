@@ -440,8 +440,10 @@ function newVisit(state: QueueState, kind: PatientKind, priority: boolean, newPa
 function registerVisit(state: QueueState, visit: Visit, input: VisitInput, now: number): string | null {
   const name = clean(input.name, 80);
   if (!name) return "Enter the patient's name.";
-  const stations = validateStations(state, input.stations);
-  if (typeof stations === "string") return stations;
+  const chosen = validateStations(state, input.stations);
+  if (typeof chosen === "string") return chosen;
+  // At registration each service is chosen once (a double tap must not add Cashier twice).
+  const stations = chosen.filter((code, index) => chosen.indexOf(code) === index);
   // HMO and clinic numbers come from their own count, so those visits keep their kind; walk-in and scheduled can switch.
   visit.kind = numberGroup(visit.kind) !== "R" ? visit.kind : input.kind === "S" ? "S" : "W";
   visit.name = name;
