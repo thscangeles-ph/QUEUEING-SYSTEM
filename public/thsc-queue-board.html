@@ -346,11 +346,25 @@ tr.cancelled td { opacity: .55; }
 .wlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .wlist li { display: flex; align-items: center; gap: 10px; border: 1px solid #e8dfce; border-radius: 12px; padding: 8px 12px; }
 .wlist li.missed { border-color: #f3cdd4; background: #fff7f8; }
+/* 🪪 Laminated cards: the Concierge counters */
+.card-k { margin: 0; color: #e8dec7; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 1.6vw; }
+.card-now { display: flex; align-items: center; gap: 14px; margin: 8px 0 10px; } .card-now .lam { border: 3px solid var(--gold-2); border-radius: 14px; padding: 2px 18px; font-size: 64px; font-weight: 800; line-height: 1.1; background: #3a3022; color: #fff; } .card-now .lam-t { color: #e8dec7; font-size: 14px; }
+.card-give { margin-top: 16px; border-top: 1px solid #4a3d27; padding-top: 14px; } .card-give .k2 { color: var(--gold-2); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; margin: 0 0 8px; }
+.card-give-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .card-give .cg { border: 0; border-radius: 12px; padding: 14px 8px; font: inherit; font-size: 18px; font-weight: 800; color: #fff; cursor: pointer; } .card-give .cg small { display: block; font-size: 12px; font-weight: 500; opacity: .9; margin-top: 2px; }
+.card-give .cg.reg { background: #8b6512; } .card-give .cg.prio { background: #b07d00; } .card-give .cg:hover { filter: brightness(1.1); }
+.next-cards { display: flex; flex-wrap: wrap; gap: 8px; } .next-cards span { border: 2px solid var(--line); border-radius: 10px; padding: 4px 12px; font: 800 18px ui-monospace, Consolas, monospace; background: #fff; } .next-cards span.first { border-color: var(--gold); background: #fff4d6; }
+.lam-s { border: 2px solid var(--gold); border-radius: 9px; padding: 0 8px; font-size: 18px; font-weight: 800; }
 /* Coming up: patients whose route reaches this station later, still at another station. */
 .wlist li.soon { background: #fbf8f1; border-style: dashed; flex-wrap: wrap; } .wlist li.soon .who { flex: 1; min-width: 160px; }
 .soon-at { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; background: #eef3fb; color: #2d5d9a; }
 .soon-at.busy { background: #fff2c8; color: #6f4e0a; } .soon-at.missed { background: #fde8eb; color: #9b1f35; }
 .soon-next { font-size: 12px; color: var(--muted); white-space: nowrap; }
+/* The patient's whole route: done ✓, where they are now, this station (here) and what comes after. */
+.soon-route { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; }
+.soon-route .rs { display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 2px 8px; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap; }
+.soon-route .rs b { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+.soon-route .rs.done { background: #edf5e8; border-color: #cfe2c0; color: #41612c; } .soon-route .rs.now { background: #fff2c8; border-color: #e6c66b; color: #6f4e0a; font-weight: 700; }
+.soon-route .rs.here { background: #2f281c; border-color: #2f281c; color: #f0c864; font-weight: 700; } .soon-route .ar { color: #b8ab92; }
 .wlist.soon-list { max-height: 430px; overflow-y: auto; padding-right: 4px; }
 .wlist.served { max-height: 360px; overflow-y: auto; }
 .wlist .pos { width: 22px; text-align: right; color: var(--primary); font-weight: 700; }
@@ -859,6 +873,10 @@ const DEFAULT_SETTINGS = {
         { code: "US", name: "Ultrasound", service: "imaging", location: "Ultrasound Room", selfCheckIn: false, active: true },
         { code: "CN", name: "Concierge", service: "other", location: "Concierge", selfCheckIn: false, active: true },
     ],
+    cardCount: 30,
+    cardsOn: false,
+    cardCounters: ["Concierge 1", "Concierge 2"],
+    cardLabel: "Laminated card",
     ticker: "Please wait for your queue number to be called. Senior citizens, PWDs and pregnant patients are served through the priority lane.",
 };
 const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -869,7 +887,7 @@ function newId() {
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 function emptyState(now, settings = DEFAULT_SETTINGS) {
-    return { day: clinicDay(now), nextSeq: 1, nextHmoSeq: 1, nextClinicSeq: {}, visits: [], announcements: [], settings: structuredClone(settings) };
+    return { day: clinicDay(now), nextSeq: 1, nextHmoSeq: 1, nextClinicSeq: {}, visits: [], cards: [], announcements: [], settings: structuredClone(settings) };
 }
 /** Queues reset at midnight Manila time; settings carry over. */
 function ensureDay(state, now) {
@@ -1097,8 +1115,15 @@ function callDestination(state, entry) {
         return findStation(state, entry.station)?.name ?? entry.station;
     if (entry.kind === "vitals")
         return vitalsPlaceOf(state.settings);
+    if (entry.kind === "card")
+        return entry.counter || "Concierge";
     // Calls made before the hmo flag existed still have the HMO- tag.
     return entry.hmo ?? entry.label.startsWith("HMO-") ? "HMO Desk" : "Concierge";
+}
+/** The two counters that call laminated cards (what the TV says): Concierge 1 and Concierge 2 unless renamed. */
+function cardCounterNames(settings) {
+    const names = Array.isArray(settings?.cardCounters) ? settings.cardCounters : [];
+    return [0, 1].map((i) => clean(names[i], 40) || `Concierge ${i + 1}`);
 }
 function announce(state, entry) {
     state.announcements = [...state.announcements, { id: newId(), ...entry, destination: callDestination(state, entry) }].slice(-MAX_ANNOUNCEMENTS);
@@ -1364,7 +1389,10 @@ function sanitizeSettings(input) {
     const sms = smsSettingsOf(input.sms, input.sms);
     if (typeof sms === "string")
         return sms;
-    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout) };
+    const cardCount = Math.round(Number(input.cardCount ?? DEFAULT_SETTINGS.cardCount));
+    if (!Number.isFinite(cardCount) || cardCount < 1 || cardCount > 300)
+        return "Laminated cards must be between 1 and 300.";
+    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout) };
 }
 /**
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
@@ -1379,6 +1407,56 @@ function applyAction(previous, action, now) {
 function run(state, action, now) {
     const findVisit = (id) => state.visits.find((visit) => visit.id === id && !visit.cancelled);
     switch (action.type) {
+        case "callCard": {
+            // Laminated cards: the next card in order (01, 02 …, back to 01 after the last), or one called again.
+            state.cards ??= [];
+            const counters = cardCounterNames(state.settings);
+            const counter = Math.round(Number(action.counter ?? 0));
+            if (!(counter >= 0 && counter < counters.length))
+                return fail("Choose the Concierge counter.");
+            let card;
+            if (action.card !== undefined) {
+                card = state.cards.find((item) => item.number === action.card && !item.givenAt);
+                if (!card)
+                    return fail(`Card ${action.card} is not waiting for a queue number.`);
+            }
+            else {
+                const count = Math.max(1, state.settings.cardCount ?? 30);
+                const number = Math.min(Math.max(1, Math.round(state.nextCard ?? 1)), count);
+                // The same card from an earlier round that never got a number is called as the new one.
+                state.cards = state.cards.filter((item) => !(item.number === number && !item.givenAt));
+                card = { number, issuedAt: now, calledAt: null, calls: 0 };
+                state.cards.push(card);
+                state.nextCard = number >= count ? 1 : number + 1;
+            }
+            card.calledAt = now;
+            card.calls += 1;
+            card.counter = counter;
+            card.missedAt = null;
+            announce(state, { at: now, kind: "card", label: `Card ${card.number}`, station: "DESK", counter: counters[counter] });
+            return { ok: true, card: card.number, label: `Card ${card.number}` };
+        }
+        case "cardMissed": {
+            const card = (state.cards ?? []).find((item) => item.number === action.card && !item.givenAt);
+            if (!card)
+                return fail(`Card ${action.card} is not waiting for a queue number.`);
+            card.missedAt = now;
+            return { ok: true };
+        }
+        case "cardToNumber": {
+            // The Concierge chooses Regular or Priority lane: the patient gets the queue number and returns the card.
+            const card = (state.cards ?? []).find((item) => item.number === action.card && !item.givenAt);
+            if (!card)
+                return fail(`Card ${action.card} is not waiting for a queue number.`);
+            const visit = newVisit(state, "W", Boolean(action.priority), false, now, "desk");
+            if (typeof visit === "string")
+                return fail(visit);
+            visit.fromCard = card.number;
+            card.givenAt = now;
+            card.visitId = visit.id;
+            card.label = arrivalLabel(visit);
+            return { ok: true, visitId: visit.id, label: card.label, card: card.number };
+        }
         case "reserveNumbers": {
             // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
             const group = action.group;
@@ -2056,7 +2134,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-02.3";
+const BOARD_VERSION = "2026-12-03.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4077,7 +4155,7 @@ function downloadQueueReport(xlsx, state, now) {
     $("#arrivals").innerHTML = waitingReg.length ? waitingReg.map((v) => `
       <li class="${v.regCalledAt ? "called" : ""}">
         ${numChip(v)}
-        <div class="info"><b>${v.regCalledAt ? `Called${v.regCalls > 1 ? ` ×${v.regCalls}` : ""}` : "Waiting"}${v.source === "self" ? ` <span class="tag" title="Took this number with the QR code">📱 QR</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</b><span>${v.name ? `<b style="color:var(--ink)">${esc(v.name)}</b> · ` : ""}${v.purposes?.length ? `${esc(v.purposes.join(", "))} · ` : ""}Arrived ${formatTime(v.createdAt)} · ${formatWait(minutesSince(v.createdAt, now))}</span></div>
+        <div class="info"><b>${v.regCalledAt ? `Called${v.regCalls > 1 ? ` ×${v.regCalls}` : ""}` : "Waiting"}${v.source === "self" ? ` <span class="tag" title="Took this number with the QR code">📱 QR</span>` : ""}${v.fromCard ? ` <span class="tag" title="Given at a Concierge counter for this laminated card">🪪 Card ${esc(pad2(v.fromCard))}</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</b><span>${v.name ? `<b style="color:var(--ink)">${esc(v.name)}</b> · ` : ""}${v.purposes?.length ? `${esc(v.purposes.join(", "))} · ` : ""}Arrived ${formatTime(v.createdAt)} · ${formatWait(minutesSince(v.createdAt, now))}</span></div>
         <button class="btn icon outline" title="Call to register" aria-label="Call ${esc(arrivalLabel(v))} to register" data-act="callReg" data-id="${v.id}">🔔</button>
         <button class="btn sm" data-act="registerArrival" data-id="${v.id}">Register</button>
         <button class="btn icon ghost" title="Remove number" aria-label="Remove ${esc(arrivalLabel(v))}" data-act="removeArrival" data-id="${v.id}">✕</button>
@@ -4227,6 +4305,8 @@ function downloadQueueReport(xlsx, state, now) {
     draft = structuredClone(state.settings);
     draft.tvMedia = structuredClone(tvMediaOf(draft));
     draft.slideSeconds ??= 10;
+    draft.cardCount ??= 30;
+    draft.cardCounters = cardCounterNames(draft);
     draft.slipPrinter ??= "";
     draft.slipWidth ??= 58;
     draft.qrAddress ??= "";
@@ -4469,6 +4549,14 @@ function downloadQueueReport(xlsx, state, now) {
             <p class="yt-hint" id="printer-hint"></p>
             <div id="cfg-kiosk"></div>
           </div></section>
+        <section class="panel"><div class="panel-h"><div><h2>🪪 Laminated cards</h2><p>Patients take a numbered laminated card from the box when they arrive. Two Concierge counters call the cards in order (TV and voice: "Card number 7. Please proceed to Concierge 1."), choose <b>Regular</b> or <b>Priority lane</b> and give the queue number; the patient registers at the Front desk.</p></div></div>
+          <div class="panel-b" style="display:grid;gap:10px">
+            <label class="check"><input type="checkbox" data-set="cardsOn" ${draft.cardsOn ? "checked" : ""}><span><b>Use laminated cards</b><small>Adds the counters to Stations (⇄ Change station)</small></span></label>
+            <label class="field">Words over the card number on the TV<em>e.g. Laminated card, Queue card, Card number. Shown above the number: NOW CALLING · ${esc((draft.cardLabel || "Laminated card").toUpperCase())} · 07.</em><input type="text" maxlength="40" value="${esc(draft.cardLabel ?? "Laminated card")}" placeholder="Laminated card" data-set="cardLabel" style="max-width:320px"></label>
+            <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 30)}" data-set="cardCount" style="max-width:140px"></label>
+            <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
+          </div></section>
         <section class="panel"><div class="panel-h"><div><h2>🔔 Patient reminders · ✈️ Telegram</h2><p>Messages to pre-registered patients by the clinic's Telegram bot (free): their queue number, and when they are next in line. Each patient links once: they open the bot, tap Start and share their number. Patients' replies show in 💬 Messages. The server needs internet.</p></div></div>
           <div class="panel-b" style="display:grid;gap:10px">
             <p class="yt-hint err" id="sms-avail"></p>
@@ -4541,6 +4629,7 @@ function downloadQueueReport(xlsx, state, now) {
       if (field === "qrAddress") { showQrHint(); renderKioskLink(); }
       refreshDirty();
     }));
+    box.querySelectorAll("[data-cardname]").forEach((input) => input.addEventListener("input", () => { draft.cardCounters[Number(input.dataset.cardname)] = input.value; refreshDirty(); }));
     box.querySelectorAll("[data-layout]").forEach((input) => input.addEventListener(input.type === "range" ? "input" : "change", () => {
       const key = input.dataset.layout;
       const value = input.type === "checkbox" ? input.checked : input.type === "range" || key === "maxNumbers" || key === "callHold" || key === "servingHold" ? Number(input.value) : input.value;
@@ -5151,8 +5240,14 @@ function downloadQueueReport(xlsx, state, now) {
       return `<span class="soon-at">📍 Waiting for ${name}${place ? ` · ${ord(place)} in line` : ""}</span>`;
     };
     const multi = codes.length > 1;
+    // Route: ✓ done · ● now (where they are) · ★ here (this station) · then the rest, in order.
+    const routeLine = ({ v, step, target }) => `<div class="soon-route" aria-label="Route">${v.steps.map((st) => {
+      const cls = st.status === "done" ? "done" : st === step ? "now" : st.station === target && st === v.steps.find((x, i) => i > v.steps.indexOf(step) && x.station === target) ? "here" : "";
+      const mark = cls === "done" ? "✓" : cls === "now" ? "●" : cls === "here" ? "★" : "";
+      return `<span class="rs ${cls}" title="${esc(nameOf(st.station))}${cls === "done" ? " · done" : cls === "now" ? " · now" : cls === "here" ? " · this station" : ""}">${mark ? `${mark} ` : ""}<b>${esc(st.station)}</b> ${esc(nameOf(st.station))}${cls === "here" ? " · here" : ""}</span>`;
+    }).join('<span class="ar">→</span>')}</div>`;
     return `<section class="panel"><div class="panel-h"><div><h2>🔜 Coming up · still at another station</h2><p>Patients who have ${esc(title)} later in their visit. They join your line when they finish where they are now.</p></div><span class="count">${rows.length}</span></div>
-      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span></li>`).join("")}</ul></div></section>`;
+      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span>${routeLine(r)}</li>`).join("")}</ul></div></section>`;
   }
   // Doctor's charges for the patient being seen, kept per patient until the consultation is finished.
   const billingDraft = {};
@@ -5198,6 +5293,56 @@ function downloadQueueReport(xlsx, state, now) {
     return v.smsThanksAt ? tag("✓ Thank-you sent", `Sent ${formatTime(v.smsThanksAt)}`, true) : `<button class="btn sm outline" data-act="servedThanks" data-id="${v.id}" title="Send the thank-you message on Telegram">💬 Send thank-you</button>`;
   }
   /** A chip for each group of stations (one screen for all of them), with how many wait in the group. */
+  // ---------- 🪪 Laminated cards: the Concierge counters call the cards, then give Regular or Priority lane numbers ----------
+  const cardsOn = () => Boolean(state.settings.cardsOn);
+  /** A chip for each Concierge counter that calls laminated cards (when they are on). */
+  function cardChips(selected = -1) {
+    if (!cardsOn()) return "";
+    const waitingCards = (state.cards ?? []).filter((c) => !c.givenAt).length;
+    return cardCounterNames(state.settings).map((name, i) => `<a href="#station/cards:${i}" data-act="pickStation" class="${selected === i ? "on" : ""}"><b class="mono">🪪</b><span class="n">${esc(name)}</span><span class="count ${waitingCards ? "has" : ""}" title="Cards called, no queue number yet">${waitingCards}</span></a>`).join("");
+  }
+  const cardTag = (i) => `<span class="tag" style="${i === 1 ? "background:#e4edf8;color:#2d5d9a" : "background:#fde3e8;color:#8e2738"}">${esc(cardCounterNames(state.settings)[i] ?? "")}</span>`;
+  /** One Concierge counter's screen: the card it called, Regular / Priority lane, the next cards and today's cards. */
+  function renderCardCounter(box, i) {
+    const names = cardCounterNames(state.settings);
+    const name = names[i];
+    const count = Math.max(1, state.settings.cardCount || 30);
+    const cards = state.cards ?? [];
+    const open = cards.filter((c) => !c.givenAt);
+    // The card this counter called last, while it waits for its queue number (not marked did not come).
+    const mine = open.filter((c) => c.counter === i && !c.missedAt).sort((a, b) => (b.calledAt ?? 0) - (a.calledAt ?? 0))[0];
+    const others = open.filter((c) => c !== mine).sort((a, b) => (b.calledAt ?? 0) - (a.calledAt ?? 0));
+    const given = cards.filter((c) => c.givenAt).sort((a, b) => b.givenAt - a.givenAt).slice(0, 30);
+    const start = Math.min(Math.max(1, state.nextCard ?? 1), count);
+    const nextCards = Array.from({ length: Math.min(6, count) }, (_, k) => ((start - 1 + k) % count) + 1);
+    const now = Date.now();
+    const status = (c) => { const v = state.visits.find((x) => x.id === c.visitId); return !v || v.cancelled ? "removed" : isRegistered(v) ? "registered" : "waiting to register"; };
+    box.innerHTML = `
+      <nav class="tabs" aria-label="Choose station">${stationPicker ? cardChips(i) + groupChips() + state.settings.stations.filter((st) => st.active).map((st) => `<a href="#station/${encodeURIComponent(st.code)}" data-act="pickStation"><b class="mono">${esc(st.code)}</b><span class="n">${esc(st.name)}</span><span class="count ${waitingFor(state, st.code).length ? "has" : ""}">${waitingFor(state, st.code).length}</span></a>`).join("")
+        : `<a href="#station/cards:${i}" class="on"><b class="mono">🪪</b><span class="n">${esc(name)}</span><span class="count ${open.length ? "has" : ""}">${open.length}</span></a>`}<button type="button" class="btn sm ${stationPicker ? "ghost" : "outline"}" data-act="toggleStations" style="align-self:center">${stationPicker ? "Close" : "⇄ Change station"}</button></nav>
+      <div class="st-grid">
+        <div>
+          <section class="serving"><p class="k">Now serving · ${esc(name)}</p>
+            ${mine ? `<div class="card-now"><span class="lam mono">${esc(pad2(mine.number))}</span><span class="lam-t">${esc(state.settings.cardLabel || "Laminated card")}<br>called ${formatTime(mine.calledAt)} · ${formatWait(minutesSince(mine.calledAt, now))} ago${mine.calls > 1 ? ` · called ${mine.calls}×` : ""}</span></div>
+              <div class="btns"><button class="btn cream" data-act="cardAgain" data-card="${mine.number}" data-counter="${i}">📢 Call again</button><button class="btn bare" data-act="cardMissed" data-card="${mine.number}">Did not come</button></div>
+              <div class="card-give"><p class="k2">Regular or Priority lane? · gives the queue number; the card goes back to the box</p>
+                <div class="card-give-row"><button type="button" class="cg reg" data-act="cardGive" data-card="${mine.number}" data-prio="0">🎫 Regular patient<small>gets number ${esc(groupLabel(state.settings, "R", nextNumber(state, "R")))}</small></button><button type="button" class="cg prio" data-act="cardGive" data-card="${mine.number}" data-prio="1">★ Priority lane<small>Senior · PWD · pregnant — gets ${esc(groupLabel(state.settings, "PL", nextNumber(state, "PL")))}</small></button></div>
+                <p class="meta" style="margin-top:10px">Then the patient registers at the Front desk (Step 2) with that number.</p></div>`
+              : `<p style="color:#e8dec7;font-size:17px;margin:20px 0 0">No card called yet.</p>`}
+          </section>
+          <button class="callnext" data-act="cardCall" data-counter="${i}">🔔 Call next card · <span class="mono">${esc(pad2(start))}</span></button>
+          ${mine ? `<p class="hint">Give ${esc(pad2(mine.number))} its queue number first, or mark it Did not come.</p>` : ""}
+        </div>
+        <div class="col">
+          <section class="panel"><div class="panel-h"><div><h2>Next cards</h2><p>Called in card order (01, 02 …; after ${esc(pad2(count))} back to 01), shared by ${names.map(esc).join(" and ")}. The TV and voice say the card number and the counter.</p></div></div>
+            <div class="panel-b"><div class="next-cards">${nextCards.map((n, k) => `<span class="${k === 0 ? "first" : ""}">${esc(pad2(n))}</span>`).join("")}</div></div></section>
+          <section class="panel"><div class="panel-h"><div><h2>Called cards</h2><p>Called, no queue number yet. 📢 Call again calls the card to ${esc(name)}.</p></div><span class="count">${others.length}</span></div>
+            <div class="panel-b">${others.length ? `<ul class="wlist">${others.map((c) => `<li class="${c.missedAt ? "missed" : ""}"><span class="lam-s mono">${esc(pad2(c.number))}</span><div class="who"><b>Card ${esc(pad2(c.number))}</b><span>${c.counter !== undefined ? cardTag(c.counter) : ""} · ${c.missedAt ? `did not come · ${formatTime(c.missedAt)}` : `called ${formatTime(c.calledAt)}`}</span></div><button class="btn sm outline" data-act="cardAgain" data-card="${c.number}" data-counter="${i}">📢 Call again</button></li>`).join("")}</ul>` : `<p class="empty">No other cards waiting.</p>`}</div></section>
+          <section class="panel"><div class="panel-h"><div><h2>Given a queue number today</h2><p>Card → queue number; the card went back to the box.</p></div><span class="count">${cards.filter((c) => c.givenAt).length}</span></div>
+            <div class="panel-b">${given.length ? `<ul class="wlist served">${given.map((c) => `<li><span class="lam-s mono">${esc(pad2(c.number))}</span><div class="who"><b>Card ${esc(pad2(c.number))} → <span class="mono" style="font-size:1em">${esc(c.label ?? "")}</span></b><span>${c.counter !== undefined ? cardTag(c.counter) : ""} · ${formatTime(c.givenAt)} · ${status(c)}</span></div></li>`).join("")}</ul>` : `<p class="empty">No cards given a number yet today.</p>`}</div></section>
+        </div>
+      </div>`;
+  }
   function groupChips(selected = "") {
     return stationGroups().map(([name, members]) => {
       const n = members.reduce((sum, st) => sum + waitingFor(state, st.code).length, 0);
@@ -5226,7 +5371,7 @@ function downloadQueueReport(xlsx, state, now) {
     toneForNewPatients(`group:${name}`, waiting.map(({ v }) => v.id));
     const others = (code) => stations.filter((st) => st.code !== code);
     box.innerHTML = `
-      <nav class="tabs" aria-label="Choose station">${stationPicker ? groupChips(name) + stations.map((st) => `<a href="#station/${encodeURIComponent(st.code)}" data-act="pickStation"><b class="mono">${esc(st.code)}</b><span class="n">${esc(st.name)}</span><span class="count ${waitingFor(state, st.code).length ? "has" : ""}">${waitingFor(state, st.code).length}</span></a>`).join("")
+      <nav class="tabs" aria-label="Choose station">${stationPicker ? cardChips() + groupChips(name) + stations.map((st) => `<a href="#station/${encodeURIComponent(st.code)}" data-act="pickStation"><b class="mono">${esc(st.code)}</b><span class="n">${esc(st.name)}</span><span class="count ${waitingFor(state, st.code).length ? "has" : ""}">${waitingFor(state, st.code).length}</span></a>`).join("")
         : `<a href="#station/${encodeURIComponent(`group:${name}`)}" class="on${n ? " queued" : ""}"><b class="mono">▦</b><span class="n">${esc(name)} <small>(${codes.map(esc).join(", ")})</small></span><span class="count ${n ? "has" : ""}">${n}</span></a>`}<button type="button" class="btn sm ${stationPicker ? "ghost" : "outline"}" data-act="toggleStations" style="align-self:center">${stationPicker ? "Close" : "⇄ Change station"}</button>${toneControl(`group:${name}`)}</nav>
       <div class="st-grid">
         <div>
@@ -5264,6 +5409,7 @@ function downloadQueueReport(xlsx, state, now) {
     const choice = stationChoice();
     const group = choice.startsWith("group:") ? stationGroups().find(([name]) => name === choice.slice(6)) : null;
     if (group) { try { localStorage.setItem(STATION_KEY, choice); } catch { /* not saved */ } renderStationGroup(box, group[0], group[1]); return; }
+    if (/^cards:[01]$/.test(choice) && cardsOn()) { try { localStorage.setItem(STATION_KEY, choice); } catch { /* not saved */ } renderCardCounter(box, Number(choice.slice(6))); return; }
     const stations = state.settings.stations.filter((s) => s.active);
     const code = currentStationCode();
     const station = stations.find((s) => s.code === code);
@@ -5309,7 +5455,7 @@ function downloadQueueReport(xlsx, state, now) {
     // Keep typing in a doctor's note while the screen refreshes.
     const typing = document.activeElement?.dataset?.billNote ? { id: document.activeElement.dataset.billNote, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd } : null;
     box.innerHTML = `
-      <nav class="tabs" aria-label="Choose station">${stationPicker ? groupChips() : ""}${(stationPicker ? stations : [station]).map((s) => { const n = waitingFor(state, s.code).length; return `<a href="#station/${encodeURIComponent(s.code)}" data-act="pickStation" class="${s.code === station.code ? "on" : ""}${n ? " queued" : ""}"${n ? ` style="animation-delay:${blinkDelay}ms" title="${n} waiting"` : ""}><b class="mono">${esc(s.code)}</b><span class="n">${esc(s.name)}</span><span class="count ${n ? "has" : ""}">${n}</span></a>`; }).join("")}${stations.length > 1 ? `<button type="button" class="btn sm ${stationPicker ? "ghost" : "outline"}" data-act="toggleStations" style="align-self:center">${stationPicker ? "Close" : `⇄ Change station${othersWaiting ? ` · ${othersWaiting} other${othersWaiting === 1 ? "" : "s"} with patients waiting` : ""}`}</button>` : ""}${toneControl(station.code)}</nav>
+      <nav class="tabs" aria-label="Choose station">${stationPicker ? cardChips() + groupChips() : ""}${(stationPicker ? stations : [station]).map((s) => { const n = waitingFor(state, s.code).length; return `<a href="#station/${encodeURIComponent(s.code)}" data-act="pickStation" class="${s.code === station.code ? "on" : ""}${n ? " queued" : ""}"${n ? ` style="animation-delay:${blinkDelay}ms" title="${n} waiting"` : ""}><b class="mono">${esc(s.code)}</b><span class="n">${esc(s.name)}</span><span class="count ${n ? "has" : ""}">${n}</span></a>`; }).join("")}${stations.length > 1 ? `<button type="button" class="btn sm ${stationPicker ? "ghost" : "outline"}" data-act="toggleStations" style="align-self:center">${stationPicker ? "Close" : `⇄ Change station${othersWaiting ? ` · ${othersWaiting} other${othersWaiting === 1 ? "" : "s"} with patients waiting` : ""}`}</button>` : ""}${toneControl(station.code)}</nav>
       <div class="st-grid">
         <div>
           <section class="serving"><p class="k">Now serving · ${esc(station.name)}</p>
@@ -5817,6 +5963,8 @@ function downloadQueueReport(xlsx, state, now) {
   const callGroup = (latest) => (latest.kind !== "ticket" ? [latest] : state.announcements.filter((item) => item.kind === "ticket" && item.station === latest.station && Math.abs(item.at - latest.at) < 2000 && callStillOpen(state, item)));
   /** Now calling: the number, or all the numbers called in together, side by side. */
   function callNumbers(latest) {
+    // A laminated card: "Laminated card" over its number (07), not "Card 7" in the big letters.
+    if (latest.kind === "card") return `<p class="card-k">${esc(state.settings.cardLabel || "Laminated card")}</p><p class="num mono">${esc(pad2(latest.label.replace(/\D/g, "")))}</p>`;
     const group = callGroup(latest);
     const seen = new Set();
     const numbers = group.filter((item) => !seen.has(calledNumber(item.label)) && seen.add(calledNumber(item.label)));
@@ -6604,6 +6752,11 @@ function downloadQueueReport(xlsx, state, now) {
         dispatch({ type: "call", station }).then(warnIfSilent);
         break;
       }
+      case "cardVoiceTest": { const names = cardCounterNames(draft ?? state.settings); speak(announcementSpeech({ kind: "card", label: "Card 7", destination: names[Number(el.dataset.counter)] }, draft?.announceLanguage ?? state.settings.announceLanguage)); break; }
+      case "cardCall": dispatch({ type: "callCard", counter: Number(el.dataset.counter) }, (r) => `${r.label} called to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]} — shown on the TV.`).then(warnIfSilent); break;
+      case "cardAgain": dispatch({ type: "callCard", counter: Number(el.dataset.counter), card: Number(el.dataset.card) }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); break;
+      case "cardMissed": dispatch({ type: "cardMissed", card: Number(el.dataset.card) }, `Card ${el.dataset.card} marked did not come.`); break;
+      case "cardGive": dispatch({ type: "cardToNumber", card: Number(el.dataset.card), priority: el.dataset.prio === "1" }, (r) => `Card ${pad2(r.card)} → queue number ${r.label}. It is in Waiting to register on the Front desk.`); break;
       case "popupClose": popups = popups.filter((p) => p.id !== id); renderPopups(); break;
       case "popupClear": popups = []; renderPopups(); break;
       case "popupCall": {

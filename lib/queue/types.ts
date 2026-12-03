@@ -66,6 +66,8 @@ export type Visit = {
   lane?: "PL";
   /** The regular number this patient had before moving to the priority lane at registration (not given to anyone else today). */
   laneFrom?: number;
+  /** Came with this laminated card: a Concierge counter gave the queue number for it. */
+  fromCard?: number;
   /** Came with a pre-printed slip (Pre-printed numbers): the number was printed ahead of time. */
   preprinted?: boolean;
   /** First visit to the clinic. */
@@ -117,7 +119,14 @@ export type Visit = {
   steps: Step[];
 };
 
-export type Card = { number: number; issuedAt: number; calledAt: number | null; calls: number };
+/**
+ * A laminated card (Laminated cards): a patient takes the next card from the box; a Concierge counter calls it
+ * (counter: 0 = the first counter's name, 1 = the second) and gives the patient a queue number (Regular or Priority lane).
+ */
+export type Card = {
+  number: number; issuedAt: number; calledAt: number | null; calls: number;
+  counter?: number; missedAt?: number | null; givenAt?: number | null; visitId?: string; label?: string;
+};
 
 export type Announcement = {
   id: string;
@@ -127,6 +136,8 @@ export type Announcement = {
   label: string;
   /** Station code for tickets, or "DESK" for registration cards and arrival numbers. */
   station: string;
+  /** A laminated card call: the counter it goes to (e.g. Concierge 1). */
+  counter?: string;
   /** A registration call for an HMO patient (sent to the HMO Desk). */
   hmo?: boolean;
   destination: string;
@@ -137,6 +148,12 @@ export type Settings = {
   clinicName?: string;
   stations: Station[];
   cardCount: number;
+  /** Laminated cards: patients take a numbered card; the Concierge counters call the cards before giving queue numbers. */
+  cardsOn?: boolean;
+  /** The words over a card's number on the TV (e.g. LAMINATED CARD, QUEUE CARD); "Laminated card" when empty. */
+  cardLabel?: string;
+  /** The names of the counters that call laminated cards (what the TV says), e.g. Concierge 1 and Concierge 2. */
+  cardCounters?: string[];
   ticker: string;
   /** The lobby TV's playlist while patients wait: YouTube videos, playlists and channels, and pictures, played in turn and repeated. */
   tvMedia?: TvMedia[];
@@ -246,6 +263,8 @@ export type QueueState = {
   settings: Settings;
   /** Numbers kept for pre-printed slips, today's and later days'. */
   reserved?: Reservation[];
+  /** The next laminated card to call (1 … cardCount, then 1 again); starts at 1 every day. */
+  nextCard?: number;
 };
 
 export type VisitInput = {
@@ -270,7 +289,9 @@ export type VisitInput = {
 
 export type QueueAction =
   | { type: "issueCard"; card?: number }
-  | { type: "callCard"; card?: number }
+  | { type: "callCard"; counter?: number; card?: number }
+  | { type: "cardMissed"; card: number }
+  | { type: "cardToNumber"; card: number; priority?: boolean }
   | { type: "removeCard"; card: number }
   | { type: "reserveNumbers"; day: string; group: NumberGroup; from: number; to: number }
   | { type: "cancelReservation"; id: string }

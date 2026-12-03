@@ -1,4 +1,4 @@
-import type { ActionResult, AnnounceLanguage, Announcement, Billing, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
+import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
@@ -127,6 +127,9 @@ export const DEFAULT_SETTINGS: Settings = {
     { code: "CN", name: "Concierge", service: "other", location: "Concierge", selfCheckIn: false, active: true },
   ],
   cardCount: 30,
+  cardsOn: false,
+  cardCounters: ["Concierge 1", "Concierge 2"],
+  cardLabel: "Laminated card",
   ticker: "Please wait for your queue number to be called. Senior citizens, PWDs and pregnant patients are served through the priority lane.",
 };
 
@@ -284,11 +287,18 @@ function makeStep(station: string, now: number, first: boolean): Step {
 /** Where patients have their vital signs taken, as set in System configuration. */
 export const vitalsPlaceOf = (settings?: Partial<Settings>) => clean(settings?.vitalsPlace, 60) || "Vital Signs";
 
-export function callDestination(state: QueueState, entry: Pick<Announcement, "kind" | "station" | "label" | "hmo">) {
+export function callDestination(state: QueueState, entry: Pick<Announcement, "kind" | "station" | "label" | "hmo" | "counter">) {
   if (entry.kind === "ticket") return findStation(state, entry.station)?.name ?? entry.station;
   if (entry.kind === "vitals") return vitalsPlaceOf(state.settings);
+  if (entry.kind === "card") return entry.counter || "Concierge";
   // Calls made before the hmo flag existed still have the HMO- tag.
   return entry.hmo ?? entry.label.startsWith("HMO-") ? "HMO Desk" : "Concierge";
+}
+
+/** The two counters that call laminated cards (what the TV says): Concierge 1 and Concierge 2 unless renamed. */
+export function cardCounterNames(settings: Pick<Settings, "cardCounters"> | undefined): string[] {
+  const names = Array.isArray(settings?.cardCounters) ? settings.cardCounters : [];
+  return [0, 1].map((i) => clean(names[i], 40) || `Concierge ${i + 1}`);
 }
 
 function announce(state: QueueState, entry: Omit<Announcement, "id" | "destination">) {
@@ -559,9 +569,11 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
     });
   }
   if (!stations.length) return "Add at least one station.";
-  // The single-file HTML board has no laminated cards; keep the current count when it saves settings.
   const cardCount = Math.round(Number(input.cardCount ?? previous.cardCount ?? DEFAULT_SETTINGS.cardCount));
   if (!Number.isFinite(cardCount) || cardCount < 1 || cardCount > 300) return "Laminated cards must be between 1 and 300.";
+  const cardsOn = Boolean(input.cardsOn ?? previous.cardsOn);
+  const cardCounters = cardCounterNames({ cardCounters: input.cardCounters ?? previous.cardCounters } as Settings);
+  const cardLabel = clean(input.cardLabel ?? previous.cardLabel, 40) || "Laminated card";
   // A form from before the TV playlist existed sends only a YouTube link.
   const tvMedia = cleanTvMedia(input.tvMedia === undefined && input.youtube !== undefined ? { youtube: input.youtube } : { tvMedia: input.tvMedia ?? previous.tvMedia, youtube: previous.youtube });
   if (typeof tvMedia === "string") return tvMedia;
@@ -585,7 +597,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
   if (typeof sms === "string") return sms;
   // The configuration PIN only changes with setConfigPin, never from the settings form.
   const configPin = previous.configPin ? { configPin: previous.configPin } : {};
-  return { clinicName, displayConnection, stations, cardCount, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
+  return { clinicName, displayConnection, stations, cardCount, cardsOn, cardCounters, cardLabel, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
 }
 
 export const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";
@@ -624,14 +636,47 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       return { ok: true, card: number };
     }
     case "callCard": {
-      const card = action.card !== undefined
-        ? state.cards.find((item) => item.number === action.card)
-        : [...state.cards].sort((a, b) => a.issuedAt - b.issuedAt).find((item) => item.calledAt === null);
-      if (!card) return fail(action.card !== undefined ? `Card ${action.card} is not in the registration line.` : "No cards are waiting to be called.");
+      // Laminated cards: the next card in order (01, 02 …, back to 01 after the last), or one called again.
+      const counters = cardCounterNames(state.settings);
+      const counter = Math.round(Number(action.counter ?? 0));
+      if (!(counter >= 0 && counter < counters.length)) return fail("Choose the Concierge counter.");
+      let card: Card | undefined;
+      if (action.card !== undefined) {
+        card = state.cards.find((item) => item.number === action.card && !item.givenAt);
+        if (!card) return fail(`Card ${action.card} is not waiting for a queue number.`);
+      } else {
+        const count = Math.max(1, state.settings.cardCount);
+        const number = Math.min(Math.max(1, Math.round(state.nextCard ?? 1)), count);
+        // The same card from an earlier round that never got a number is called as the new one.
+        state.cards = state.cards.filter((item) => !(item.number === number && !item.givenAt));
+        card = { number, issuedAt: now, calledAt: null, calls: 0 };
+        state.cards.push(card);
+        state.nextCard = number >= count ? 1 : number + 1;
+      }
       card.calledAt = now;
       card.calls += 1;
-      announce(state, { at: now, kind: "card", label: `Card ${card.number}`, station: "DESK" });
-      return { ok: true, card: card.number };
+      card.counter = counter;
+      card.missedAt = null;
+      announce(state, { at: now, kind: "card", label: `Card ${card.number}`, station: "DESK", counter: counters[counter] });
+      return { ok: true, card: card.number, label: `Card ${card.number}` };
+    }
+    case "cardMissed": {
+      const card = state.cards.find((item) => item.number === action.card && !item.givenAt);
+      if (!card) return fail(`Card ${action.card} is not waiting for a queue number.`);
+      card.missedAt = now;
+      return { ok: true };
+    }
+    case "cardToNumber": {
+      // The Concierge chooses Regular or Priority lane: the patient gets the queue number and returns the card.
+      const card = state.cards.find((item) => item.number === action.card && !item.givenAt);
+      if (!card) return fail(`Card ${action.card} is not waiting for a queue number.`);
+      const visit = newVisit(state, "W", Boolean(action.priority), false, now, "desk");
+      if (typeof visit === "string") return fail(visit);
+      visit.fromCard = card.number;
+      card.givenAt = now;
+      card.visitId = visit.id;
+      card.label = arrivalLabel(visit);
+      return { ok: true, visitId: visit.id, label: card.label, card: card.number };
     }
     case "removeCard": {
       state.cards = state.cards.filter((card) => card.number !== action.card);
