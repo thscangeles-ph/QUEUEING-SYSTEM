@@ -325,13 +325,15 @@ function validateStations(state: QueueState, codes: unknown): string[] | string 
 export function nextNumber(state: QueueState, numbering: NumberGroup | boolean): number {
   // true and false are the older way to ask for the HMO or the regular numbers.
   const group: NumberGroup = numbering === true ? "H" : numbering === false ? "R" : numbering;
-  const next = counterOf(state, group);
+  // Clinic 1–3: walk-in (CL1) and pre-scheduled (PS1) numbers run on together.
+  const groups = sharedGroups(group);
+  const next = Math.max(...groups.map((item) => counterOf(state, item)));
   // Numbers of a clinic cleared for another doctor are free again.
-  const used = new Set(state.visits.filter((visit) => visitGroup(visit) === group && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))).map((visit) => visit.seq));
+  const used = new Set(state.visits.filter((visit) => groups.includes(visitGroup(visit)) && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))).map((visit) => visit.seq));
   // A regular number whose patient moved to the priority lane stays taken (their slip still shows it).
   if (group === "R") state.visits.forEach((visit) => { if (visit.laneFrom) used.add(visit.laneFrom); });
   // Numbers printed ahead of time for today are kept for their slips.
-  for (const seq of reservedSeqs(state, group)) used.add(seq);
+  for (const item of groups) for (const seq of reservedSeqs(state, item)) used.add(seq);
   for (let seq = 1; seq < next; seq += 1) if (!used.has(seq)) return seq;
   // After a clinic is cleared, a patient still busy elsewhere (e.g. at the laboratory) keeps their number.
   let seq = next;
@@ -339,6 +341,26 @@ export function nextNumber(state: QueueState, numbering: NumberGroup | boolean):
   return seq;
 }
 
+/**
+ * Clinic 1–3: walk-in (CL1-…) and pre-scheduled (PS1-…) patients keep their own tags, but their numbers run on together
+ * (CL1-01, PS1-02, CL1-03 …), so no two patients of a clinic share a number.
+ */
+const SHARED_NUMBERING: Partial<Record<NumberGroup, NumberGroup[]>> = { P1: ["P1", "S1"], S1: ["P1", "S1"], P2: ["P2", "S2"], S2: ["P2", "S2"], P3: ["P3", "S3"], S3: ["P3", "S3"] };
+export const sharedGroups = (group: NumberGroup): NumberGroup[] => SHARED_NUMBERING[group] ?? [group];
+/** A list of procedures: trimmed, no blanks or repeats, at most `max`. */
+export function cleanProcedures(list: unknown, max: number): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of list) {
+    const text = clean(item, 60);
+    if (!text || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    result.push(text);
+    if (result.length >= max) break;
+  }
+  return result;
+}
 /** The numberings that can be printed ahead of time: regular, priority lane, HMO and the Clinic 1–3 walk-in numbers. */
 export const PREPRINT_GROUPS: readonly NumberGroup[] = ["R", "PL", "H", "P1", "P2", "P3"];
 /** The tag of a numbering without its dash ("" for the regular numbers): "PL", "HMO", "CL1" … */
@@ -353,7 +375,8 @@ export function reservedSeqs(state: QueueState, group: NumberGroup, day = state.
 }
 /** Whether today's queue already has this number (given, or kept by a patient who moved to the priority lane). */
 function numberTaken(state: QueueState, group: NumberGroup, seq: number) {
-  return state.visits.some((visit) => (visitGroup(visit) === group && visit.seq === seq && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))) || (group === "R" && visit.laneFrom === seq));
+  const groups = sharedGroups(group);
+  return state.visits.some((visit) => (groups.includes(visitGroup(visit)) && visit.seq === seq && !visit.clearedAt && !(visit.cancelled && !isRegistered(visit))) || (group === "R" && visit.laneFrom === seq));
 }
 /** A slip's number as typed by the Concierge ("05", "PL-03", "hmo 2", "CL1-04") → its numbering and number, or null. */
 export function parseSlipNumber(settings: Settings | undefined, text: unknown): { group: NumberGroup; seq: number } | null {
@@ -449,6 +472,12 @@ function registerVisit(state: QueueState, visit: Visit, input: VisitInput, now: 
   visit.registered = true;
   visit.registeredAt = now;
   visit.steps = stations.map((code, index) => makeStep(code, now, index === 0));
+  // Procedures tagged for a service (e.g. X-ray: Chest PA) go with that service's step.
+  const procedures = input.procedures && typeof input.procedures === "object" ? input.procedures : {};
+  for (const step of visit.steps) {
+    const list = cleanProcedures(procedures[step.station], 12);
+    if (list.length) step.procedures = list;
+  }
   return null;
 }
 
@@ -566,6 +595,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
       active: raw.active !== false,
       ...(clean(raw.group, 40) ? { group: clean(raw.group, 40) } : {}),
       ...(typeof raw.vitals === "boolean" ? { vitals: raw.vitals } : {}),
+      ...(Array.isArray(raw.procedures) ? { procedures: cleanProcedures(raw.procedures, 40) } : {}),
     });
   }
   if (!stations.length) return "Add at least one station.";
@@ -752,7 +782,16 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       } else {
         // A pre-registered Clinic 1–3 patient gets that clinic's pre-scheduled number (PS1-01 …).
         const kind = action.preRegister && clinicOf(kindOf(action.visit.kind)) ? prescheduledKind(kindOf(action.visit.kind)) : action.visit.kind;
-        visit = newVisit(state, kind, Boolean(action.visit.priority), Boolean(action.visit.newPatient), now, "desk");
+        // 📅 Pre-register: the number the desk chose (e.g. the patient's place on the doctor's list), if it is free.
+        let seq: number | undefined;
+        if (action.preRegister && action.visit.seq !== undefined && action.visit.seq !== null && String(action.visit.seq).trim() !== "") {
+          seq = Math.round(Number(action.visit.seq));
+          const group = numberGroup(kindOf(kind));
+          const label = groupLabel(state.settings, group, seq);
+          if (!(seq >= 1 && seq <= 999)) return fail("Choose a queue number from 1 to 999.");
+          if (numberTaken(state, group, seq) || sharedGroups(group).some((item) => reservedSeqs(state, item).has(seq as number))) return fail(`${label} is already given. Choose another number (the next free one is ${groupLabel(state.settings, group, nextNumber(state, group))}).`);
+        }
+        visit = newVisit(state, kind, Boolean(action.visit.priority), Boolean(action.visit.newPatient), now, "desk", seq);
         if (typeof visit === "string") return fail(visit);
       }
       const problem = registerVisit(state, visit, action.visit, now);

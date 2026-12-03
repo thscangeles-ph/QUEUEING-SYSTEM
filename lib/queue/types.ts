@@ -26,6 +26,8 @@ export type Station = {
   group?: string;
   /** Patients are called for vital signs before they go in (as at the clinics). Not set: clinics (consultation) only. */
   vitals?: boolean;
+  /** The procedures the front desk can tag for this station (e.g. X-ray: Chest PA …); the station sees them. */
+  procedures?: string[];
 };
 
 export type Step = {
@@ -48,6 +50,8 @@ export type Step = {
   smsVitalsAt?: number | null;
   /** Set when a consultation is finished: the professional fee (or no charge) and other items to pay at the cashier. */
   billing?: Billing;
+  /** Procedures tagged at registration for this service (e.g. Chest PA), shown at the station. */
+  procedures?: string[];
 };
 
 /** note: the doctor's note to the Cashier, e.g. a discount or an adjusted fee. */
@@ -277,6 +281,10 @@ export type VisitInput = {
   hmo?: string;
   loa?: string;
   stations: string[];
+  /** Procedures for each chosen station, by station code (e.g. { XR: ["Chest PA"] }). */
+  procedures?: Record<string, string[]>;
+  /** 📅 Pre-register: the number to give (e.g. 5 for PS1-05) instead of the next free one. */
+  seq?: number | null;
   card?: number | null;
   /** Appointment time of a pre-registered patient, e.g. "10:30". */
   appointment?: string;
