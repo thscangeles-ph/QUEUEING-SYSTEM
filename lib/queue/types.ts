@@ -150,6 +150,8 @@ export type Settings = {
   cardCount: number;
   /** Laminated cards: patients take a numbered card; the Concierge counters call the cards before giving queue numbers. */
   cardsOn?: boolean;
+  /** The words over a card's number on the TV (e.g. LAMINATED CARD, QUEUE CARD); "Laminated card" when empty. */
+  cardLabel?: string;
   /** The names of the counters that call laminated cards (what the TV says), e.g. Concierge 1 and Concierge 2. */
   cardCounters?: string[];
   ticker: string;

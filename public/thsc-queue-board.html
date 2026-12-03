@@ -876,6 +876,7 @@ const DEFAULT_SETTINGS = {
     cardCount: 30,
     cardsOn: false,
     cardCounters: ["Concierge 1", "Concierge 2"],
+    cardLabel: "Laminated card",
     ticker: "Please wait for your queue number to be called. Senior citizens, PWDs and pregnant patients are served through the priority lane.",
 };
 const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -1391,7 +1392,7 @@ function sanitizeSettings(input) {
     const cardCount = Math.round(Number(input.cardCount ?? DEFAULT_SETTINGS.cardCount));
     if (!Number.isFinite(cardCount) || cardCount < 1 || cardCount > 300)
         return "Laminated cards must be between 1 and 300.";
-    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout) };
+    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout) };
 }
 /**
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
@@ -2133,7 +2134,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-03.1";
+const BOARD_VERSION = "2026-12-03.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4551,6 +4552,7 @@ function downloadQueueReport(xlsx, state, now) {
         <section class="panel"><div class="panel-h"><div><h2>🪪 Laminated cards</h2><p>Patients take a numbered laminated card from the box when they arrive. Two Concierge counters call the cards in order (TV and voice: "Card number 7. Please proceed to Concierge 1."), choose <b>Regular</b> or <b>Priority lane</b> and give the queue number; the patient registers at the Front desk.</p></div></div>
           <div class="panel-b" style="display:grid;gap:10px">
             <label class="check"><input type="checkbox" data-set="cardsOn" ${draft.cardsOn ? "checked" : ""}><span><b>Use laminated cards</b><small>Adds the counters to Stations (⇄ Change station)</small></span></label>
+            <label class="field">Words over the card number on the TV<em>e.g. Laminated card, Queue card, Card number. Shown above the number: NOW CALLING · ${esc((draft.cardLabel || "Laminated card").toUpperCase())} · 07.</em><input type="text" maxlength="40" value="${esc(draft.cardLabel ?? "Laminated card")}" placeholder="Laminated card" data-set="cardLabel" style="max-width:320px"></label>
             <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 30)}" data-set="cardCount" style="max-width:140px"></label>
             <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
@@ -5321,7 +5323,7 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="st-grid">
         <div>
           <section class="serving"><p class="k">Now serving · ${esc(name)}</p>
-            ${mine ? `<div class="card-now"><span class="lam mono">${esc(pad2(mine.number))}</span><span class="lam-t">Laminated card<br>called ${formatTime(mine.calledAt)} · ${formatWait(minutesSince(mine.calledAt, now))} ago${mine.calls > 1 ? ` · called ${mine.calls}×` : ""}</span></div>
+            ${mine ? `<div class="card-now"><span class="lam mono">${esc(pad2(mine.number))}</span><span class="lam-t">${esc(state.settings.cardLabel || "Laminated card")}<br>called ${formatTime(mine.calledAt)} · ${formatWait(minutesSince(mine.calledAt, now))} ago${mine.calls > 1 ? ` · called ${mine.calls}×` : ""}</span></div>
               <div class="btns"><button class="btn cream" data-act="cardAgain" data-card="${mine.number}" data-counter="${i}">📢 Call again</button><button class="btn bare" data-act="cardMissed" data-card="${mine.number}">Did not come</button></div>
               <div class="card-give"><p class="k2">Regular or Priority lane? · gives the queue number; the card goes back to the box</p>
                 <div class="card-give-row"><button type="button" class="cg reg" data-act="cardGive" data-card="${mine.number}" data-prio="0">🎫 Regular patient<small>gets number ${esc(groupLabel(state.settings, "R", nextNumber(state, "R")))}</small></button><button type="button" class="cg prio" data-act="cardGive" data-card="${mine.number}" data-prio="1">★ Priority lane<small>Senior · PWD · pregnant — gets ${esc(groupLabel(state.settings, "PL", nextNumber(state, "PL")))}</small></button></div>
@@ -5962,7 +5964,7 @@ function downloadQueueReport(xlsx, state, now) {
   /** Now calling: the number, or all the numbers called in together, side by side. */
   function callNumbers(latest) {
     // A laminated card: "Laminated card" over its number (07), not "Card 7" in the big letters.
-    if (latest.kind === "card") return `<p class="card-k">Laminated card</p><p class="num mono">${esc(pad2(latest.label.replace(/\D/g, "")))}</p>`;
+    if (latest.kind === "card") return `<p class="card-k">${esc(state.settings.cardLabel || "Laminated card")}</p><p class="num mono">${esc(pad2(latest.label.replace(/\D/g, "")))}</p>`;
     const group = callGroup(latest);
     const seen = new Set();
     const numbers = group.filter((item) => !seen.has(calledNumber(item.label)) && seen.add(calledNumber(item.label)));
