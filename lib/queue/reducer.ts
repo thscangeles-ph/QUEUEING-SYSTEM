@@ -714,6 +714,13 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       state.cards = state.cards.filter((card) => card.number !== action.card);
       return { ok: true };
     }
+    case "resetCards": {
+      if (!configAllowed(action.configPin)) return fail(CONFIG_PIN_NEEDED);
+      // Patients who already got a queue number keep it; only the cards start again at 01.
+      state.cards = [];
+      state.nextCard = 1;
+      return { ok: true };
+    }
     case "reserveNumbers": {
       // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
       const group = action.group;

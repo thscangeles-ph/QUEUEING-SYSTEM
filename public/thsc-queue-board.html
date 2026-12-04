@@ -51,6 +51,8 @@ button { cursor: pointer; }
 .btn.sm { min-height: 32px; padding: 0 10px; font-size: 13px; }
 .btn.icon { width: 32px; padding: 0; min-height: 32px; }
 .btn.danger { background: #fff; color: #b4233c; border-color: #efb5bf; }
+.card-reset { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f1; }
+.card-reset small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 input[type=text], input[type=tel], input[type=number], input[type=search], input[type=password], select { min-height: 40px; border: 1px solid #d8c79f; border-radius: 8px; background: #fff; padding: 0 10px; width: 100%; }
 input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(216,163,33,.45); outline-offset: 1px; }
 label.field, div.field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #514838; }
@@ -363,6 +365,20 @@ tr.cancelled td { opacity: .55; }
 .card-give .cg.reg { background: #8b6512; } .card-give .cg.prio { background: #b07d00; } .card-give .cg:hover { filter: brightness(1.1); }
 .next-cards { display: flex; flex-wrap: wrap; gap: 8px; } .next-cards span { border: 2px solid var(--line); border-radius: 10px; padding: 4px 12px; font: 800 18px ui-monospace, Consolas, monospace; background: #fff; } .next-cards span.first { border-color: var(--gold); background: #fff4d6; }
 .lam-s { border: 2px solid var(--gold); border-radius: 9px; padding: 0 8px; font-size: 18px; font-weight: 800; }
+/* Front desk › Regular: the Concierge's laminated cards, so the desk does not switch to Stations. */
+.desk-cards { padding: 18px 20px; }
+.desk-cards .dc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.desk-cards .dc-seg { display: inline-flex; border: 1px solid #5c4b2d; border-radius: 999px; padding: 3px; gap: 3px; }
+.desk-cards .dc-seg button { border: 0; background: transparent; color: #e8dec7; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.desk-cards .dc-seg button.on { background: var(--gold-2); color: var(--brown); }
+.desk-cards .card-now .lam { font-size: 48px; }
+.desk-cards .card-give .cg { font-size: 16px; padding: 12px 6px; }
+.desk-cards .callnext { min-height: 60px; font-size: 19px; margin-top: 14px; }
+.desk-cards .dc-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: #cbbd9d; }
+.desk-cards .dc-row b { text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
+.desk-cards .dc-chip { border: 1px solid #5c4b2d; background: #3a3022; color: #f4e8c7; border-radius: 8px; padding: 3px 8px; font: 800 14px ui-monospace, Consolas, monospace; cursor: pointer; }
+.desk-cards .dc-chip.missed { border-style: dashed; color: #f4c3cc; } .desk-cards .dc-chip small { font: 600 11px system-ui, sans-serif; color: #cbbd9d; margin-left: 4px; }
+.desk-cards .dc-next { font: 800 14px ui-monospace, Consolas, monospace; color: #e8dec7; }
 /* Coming up: patients whose route reaches this station later, still at another station. */
 .wlist li.soon { background: #fbf8f1; border-style: dashed; flex-wrap: wrap; } .wlist li.soon .who { flex: 1; min-width: 160px; }
 .soon-at { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; background: #eef3fb; color: #2d5d9a; }
@@ -635,6 +651,7 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
   .serving .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .serving .btns .btn { width: 100%; min-height: 46px; }
   .serving .send { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .serving .send > p { grid-column: 1 / -1; margin: 0; } .serving .send button { width: 100%; margin: 0; padding: 8px 6px; font-size: 13px; }
   .callnext { position: sticky; bottom: 10px; z-index: 20; min-height: 64px; font-size: 19px; margin-top: 12px; box-shadow: 0 10px 24px rgba(47,40,28,.28); }
+  .desk-cards .callnext { position: static; box-shadow: none; }
   .wlist li { flex-wrap: wrap; row-gap: 4px; padding: 10px 12px; } .wlist li .who { flex: 1 1 calc(100% - 40px); min-width: 0; } .wlist li .who b.mono { white-space: nowrap; font-size: 17px; }
   .wlist li .who > span { display: block; } .wlist li > .btn { min-height: 40px; } .wlist li > .btn:last-of-type { margin-left: auto; min-width: 84px; }
   .wlist li .t { margin-left: 30px; }
@@ -1511,6 +1528,14 @@ function run(state, action, now) {
             announce(state, { at: now, kind: "card", label: `Card ${card.number}`, station: "DESK", counter: counters[counter] });
             return { ok: true, card: card.number, label: `Card ${card.number}` };
         }
+        case "resetCards": {
+            if (!configPinOk(state.settings.configPin, action.configPin))
+                return fail(CONFIG_PIN_NEEDED);
+            // Patients who already got a queue number keep it; only the cards start again at 01.
+            state.cards = [];
+            state.nextCard = 1;
+            return { ok: true };
+        }
         case "cardMissed": {
             const card = (state.cards ?? []).find((item) => item.number === action.card && !item.givenAt);
             if (!card)
@@ -2220,7 +2245,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-04.1";
+const BOARD_VERSION = "2026-12-04.3";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3898,6 +3923,7 @@ function downloadQueueReport(xlsx, state, now) {
       <section class="stats" id="stats"></section>
       <div class="grid">
         <div class="col">
+          ${deskTab === "regular" ? `<section class="serving desk-cards hidden" id="desk-cards" aria-label="Laminated cards"></section>` : ""}
           <section class="panel">
             <div class="panel-h"><div><h2>${isProcTab() ? "Step 1 · Scheduled procedures" : `Step 1 · ${isHmoTab() ? "HMO queue number" : isClinicTab() ? `${clinicOf(deskTab)} queue number` : "Queue number"} on arrival`}</h2><p>${isProcTab() ? "Patients booked for a procedure (2D Echo, Treadmill, Holter …): pre-register them in Step 2; their number is ready when they arrive." : "Generate the patient's number as soon as they arrive, before registration."}</p></div>${isProcTab() ? "" : `<button class="btn sm dark" id="call-reg" data-act="callReg">Call next to register</button>`}</div>
             <div class="panel-b">
@@ -4257,6 +4283,7 @@ function downloadQueueReport(xlsx, state, now) {
     if ($("#arr-clinic")) $("#arr-clinic").textContent = `🎫 ${clinicOf(deskTab)} number (next: ${nextLabel(tabKind())})`;
     if (deskTab !== "regular") form.kind = newNumberKind();
     renderTvSound();
+    renderDeskCards();
     const active = state.visits.filter((v) => !v.cancelled && inTab(v));
     const waits = active.map((v) => v.steps[0]).filter((s) => s?.calledAt && s.queuedAt).map((s) => (s.calledAt - s.queuedAt) / 60000);
     const count = (status) => active.filter((v) => visitStatus(v) === status).length;
@@ -4566,6 +4593,12 @@ function downloadQueueReport(xlsx, state, now) {
     configUnlocked = null;
     mountConfig();
   }
+  /** System configuration › Laminated cards: the next card and how many are out today. */
+  function cardResetInfo() {
+    const cards = state.cards ?? [];
+    const next = Math.min(Math.max(1, state.nextCard ?? 1), Math.max(1, state.settings.cardCount || 50));
+    return `<b>Next card to call: ${esc(pad2(next))}</b><small>${cards.filter((c) => !c.givenAt).length} called, no queue number yet · ${cards.filter((c) => c.givenAt).length} given a queue number today</small>`;
+  }
   function updateConfig() {
     if (sync.users && sync.user?.role !== "admin") return;
     if ($("#users")) return;
@@ -4574,6 +4607,7 @@ function downloadQueueReport(xlsx, state, now) {
     if ($("#history")) return;
     // Saved elsewhere (another computer, or the desk's TV sound control) while nothing here was changed: show it.
     if (!settingsDirty() && JSON.stringify(state.settings) !== draftSource) { resetDraft(); renderSettings(); return; }
+    const cardInfo = $("#card-reset-info"); if (cardInfo) cardInfo.innerHTML = cardResetInfo();
     renderConfigStatus();
   }
   function renderSettings() {
@@ -4681,6 +4715,7 @@ function downloadQueueReport(xlsx, state, now) {
             <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 50)}" data-set="cardCount" style="max-width:140px"></label>
             <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
+            <div class="card-reset"><div id="card-reset-info">${cardResetInfo()}</div><button type="button" class="btn sm danger" data-act="cardsReset">↺ Reset cards to 01</button></div>
           </div></section>
         <section class="panel"><div class="panel-h"><div><h2>🔔 Patient reminders · ✈️ Telegram</h2><p>Messages to pre-registered patients by the clinic's Telegram bot (free): their queue number, and when they are next in line. Each patient links once: they open the bot, tap Start and share their number. Patients' replies show in 💬 Messages. The server needs internet.</p></div></div>
           <div class="panel-b" style="display:grid;gap:10px">
@@ -5442,6 +5477,37 @@ function downloadQueueReport(xlsx, state, now) {
     return cardCounterNames(state.settings).map((name, i) => `<a href="#station/cards:${i}" data-act="pickStation" class="${selected === i ? "on" : ""}"><b class="mono">🪪</b><span class="n">${esc(name)}</span><span class="count ${waitingCards ? "has" : ""}" title="Cards called, no queue number yet">${waitingCards}</span></a>`).join("");
   }
   const cardTag = (i) => `<span class="tag" style="${i === 1 ? "background:#e4edf8;color:#2d5d9a" : "background:#fde3e8;color:#8e2738"}">${esc(cardCounterNames(state.settings)[i] ?? "")}</span>`;
+  /** Front desk › Regular: which Concierge counter this computer calls cards for (kept on this computer). */
+  const DESK_CARD_KEY = "thsc-queue-desk-card-counter";
+  let deskCardCounter = (() => { try { return Number(localStorage.getItem(DESK_CARD_KEY)) === 1 ? 1 : 0; } catch { return 0; } })();
+  /** Front desk › Regular: call the laminated cards and give Regular or Priority lane numbers without opening Stations. */
+  function renderDeskCards() {
+    const box = $("#desk-cards");
+    if (!box) return;
+    box.classList.toggle("hidden", !cardsOn());
+    if (!cardsOn()) { box.innerHTML = ""; return; }
+    const names = cardCounterNames(state.settings);
+    const i = Math.min(deskCardCounter, names.length - 1);
+    const count = Math.max(1, state.settings.cardCount || 50);
+    const open = (state.cards ?? []).filter((c) => !c.givenAt);
+    const mine = open.filter((c) => c.counter === i && !c.missedAt).sort((a, b) => (b.calledAt ?? 0) - (a.calledAt ?? 0))[0];
+    const others = open.filter((c) => c !== mine).sort((a, b) => (b.calledAt ?? 0) - (a.calledAt ?? 0));
+    const start = Math.min(Math.max(1, state.nextCard ?? 1), count);
+    const nextCards = Array.from({ length: Math.min(4, count) }, (_, k) => ((start - 1 + k) % count) + 1);
+    const now = Date.now();
+    const short = (c) => c.counter === undefined ? "" : `<small>${esc(names[c.counter] ?? "")}</small>`;
+    box.innerHTML = `
+      <div class="dc-head"><p class="k">🪪 ${esc(state.settings.cardLabel || "Laminated card")} · Now serving</p>
+        <div class="dc-seg" role="radiogroup" aria-label="Concierge counter">${names.map((name, k) => `<button type="button" role="radio" aria-checked="${k === i}" class="${k === i ? "on" : ""}" data-act="deskCardCounter" data-counter="${k}">${esc(name)}</button>`).join("")}</div></div>
+      ${mine ? `<div class="card-now"><span class="lam mono">${esc(pad2(mine.number))}</span><span class="lam-t">Called to ${esc(names[i])}<br>${formatTime(mine.calledAt)} · ${formatWait(minutesSince(mine.calledAt, now))} ago${mine.calls > 1 ? ` · called ${mine.calls}×` : ""}</span></div>
+        <div class="btns"><button class="btn cream sm" data-act="cardAgain" data-card="${mine.number}" data-counter="${i}">📢 Call again</button><button class="btn bare sm" data-act="cardMissed" data-card="${mine.number}">Did not come</button></div>
+        <div class="card-give"><p class="k2">Regular or Priority lane? · the card goes back to the box</p>
+          <div class="card-give-row"><button type="button" class="cg reg" data-act="cardGive" data-card="${mine.number}" data-prio="0">🎫 Regular<small>gets ${esc(groupLabel(state.settings, "R", nextNumber(state, "R")))}</small></button><button type="button" class="cg prio" data-act="cardGive" data-card="${mine.number}" data-prio="1">★ Priority lane<small>gets ${esc(groupLabel(state.settings, "PL", nextNumber(state, "PL")))}</small></button></div></div>`
+        : `<p style="color:#e8dec7;font-size:15px;margin:12px 0 0">No card called yet at ${esc(names[i])}.</p>`}
+      <button class="callnext" data-act="cardCall" data-counter="${i}"${mine ? ` title="Give ${esc(pad2(mine.number))} its queue number first, or mark it Did not come."` : ""}>🔔 Call next card · <span class="mono">${esc(pad2(start))}</span></button>
+      <div class="dc-row"><b>Next</b><span class="dc-next">${nextCards.map(pad2).join(" · ")}</span></div>
+      ${others.length ? `<div class="dc-row"><b>Called, no number yet</b>${others.map((c) => `<button type="button" class="dc-chip${c.missedAt ? " missed" : ""}" data-act="cardAgain" data-card="${c.number}" data-counter="${i}" title="${c.missedAt ? "Did not come — " : ""}Call card ${esc(pad2(c.number))} again to ${esc(names[i])}">${esc(pad2(c.number))}${short(c)}</button>`).join("")}</div>` : ""}`;
+  }
   /** One Concierge counter's screen: the card it called, Regular / Priority lane, the next cards and today's cards. */
   function renderCardCounter(box, i) {
     const names = cardCounterNames(state.settings);
@@ -6754,6 +6820,10 @@ function downloadQueueReport(xlsx, state, now) {
       }
       case "removeMedia": draft.tvMedia.splice(Number(index), 1); renderMediaList(); refreshDirty(); break;
       case "resetDay": showClearDay(); break;
+      case "cardsReset":
+        if (!confirm("Reset the laminated cards?\n\nThe next card called is 01 again, and the lists of called cards are cleared on every Concierge screen.\nPatients who already got a queue number keep it.")) break;
+        void dispatch({ type: "resetCards", configPin: configUnlocked }, "Laminated cards reset. The next card called is 01.").then((r) => { relockIfPinRefused(r); const info = $("#card-reset-info"); if (info) info.innerHTML = cardResetInfo(); });
+        break;
       case "clearDayCancel": $("#clear-day")?.remove(); break;
       case "layPreview": layVideo = el.dataset.video === "1"; showLayout(); break;
       case "layReset": draft.tvLayout = {}; renderSettings(); refreshDirty(); break;
@@ -6898,6 +6968,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cardVoiceTest": { const names = cardCounterNames(draft ?? state.settings); speak(announcementSpeech({ kind: "card", label: "Card 7", destination: names[Number(el.dataset.counter)] }, draft?.announceLanguage ?? state.settings.announceLanguage)); break; }
       case "cardCall": dispatch({ type: "callCard", counter: Number(el.dataset.counter) }, (r) => `${r.label} called to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]} — shown on the TV.`).then(warnIfSilent); break;
       case "cardAgain": dispatch({ type: "callCard", counter: Number(el.dataset.counter), card: Number(el.dataset.card) }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); break;
+      case "deskCardCounter": deskCardCounter = Number(el.dataset.counter) === 1 ? 1 : 0; try { localStorage.setItem(DESK_CARD_KEY, String(deskCardCounter)); } catch { /* not saved */ } renderDeskCards(); break;
       case "cardMissed": dispatch({ type: "cardMissed", card: Number(el.dataset.card) }, `Card ${el.dataset.card} marked did not come.`); break;
       case "cardGive": dispatch({ type: "cardToNumber", card: Number(el.dataset.card), priority: el.dataset.prio === "1" }, (r) => `Card ${pad2(r.card)} → queue number ${r.label}. It is in Waiting to register on the Front desk.`); break;
       case "procEdit": document.querySelector(`[data-proc-row="${index}"]`)?.classList.toggle("hidden"); break;

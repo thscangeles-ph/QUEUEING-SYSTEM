@@ -301,6 +301,8 @@ export type QueueAction =
   | { type: "cardMissed"; card: number }
   | { type: "cardToNumber"; card: number; priority?: boolean }
   | { type: "removeCard"; card: number }
+  /** Laminated cards start again at 01; the called and given cards are cleared (their queue numbers stay). */
+  | { type: "resetCards"; configPin?: string }
   | { type: "reserveNumbers"; day: string; group: NumberGroup; from: number; to: number }
   | { type: "cancelReservation"; id: string }
   | { type: "arrivePreprinted"; group: NumberGroup; seq: number }
