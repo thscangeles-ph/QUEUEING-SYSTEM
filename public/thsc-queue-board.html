@@ -619,6 +619,35 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
 
 @media (max-width: 1100px) { .grid, .st-grid { grid-template-columns: minmax(0, 1fr); } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .wrap, .top-in { padding-left: 16px; padding-right: 16px; } .stats { grid-template-columns: 1fr; } .serving .num { font-size: 44px; } }
+/* 📱 Phones: the staff screens fill the screen, one column, big buttons, numbers on one line. */
+@media (max-width: 640px) {
+  .wrap { padding: 12px 10px 90px; } .top-in { padding: 8px 10px 0; }
+  .brand img { height: 32px; } .brand b { font-size: 16px; } .brand small { font-size: 10px; }
+  .top-actions { flex-wrap: wrap; gap: 6px; } .badge-device { font-size: 11px; padding: 3px 8px; }
+  .nav { gap: 2px; padding: 6px 0; } .nav a, .nav button { padding: 8px 10px; font-size: 13.5px; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 8px; } .stats > * { padding: 10px 12px !important; }
+  .desk-tabs { grid-template-columns: 1fr 1fr; } .cat-card { min-width: 0; } .cat-card b, .cat-card span { overflow: hidden; text-overflow: ellipsis; }
+  .panel-h { flex-wrap: wrap; gap: 8px; padding: 12px 14px; } .panel-b { padding: 12px 14px; }
+  /* Stations */
+  .st-grid { grid-template-columns: 1fr; gap: 12px; }
+  .tabs { flex-wrap: wrap; gap: 6px; } .tabs > a, .tabs > .btn { flex: 1 1 100%; justify-content: center; } .tone-ctl { margin-left: 0; flex-wrap: wrap; flex: 1 1 100%; justify-content: space-between; }
+  .serving { padding: 14px 16px; } .serving .num { font-size: clamp(34px, 12vw, 52px); white-space: nowrap; }
+  .serving .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .serving .btns .btn { width: 100%; min-height: 46px; }
+  .serving .send { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .serving .send > p { grid-column: 1 / -1; margin: 0; } .serving .send button { width: 100%; margin: 0; padding: 8px 6px; font-size: 13px; }
+  .callnext { position: sticky; bottom: 10px; z-index: 20; min-height: 64px; font-size: 19px; margin-top: 12px; box-shadow: 0 10px 24px rgba(47,40,28,.28); }
+  .wlist li { flex-wrap: wrap; row-gap: 4px; padding: 10px 12px; } .wlist li .who { flex: 1 1 calc(100% - 40px); min-width: 0; } .wlist li .who b.mono { white-space: nowrap; font-size: 17px; }
+  .wlist li .who > span { display: block; } .wlist li > .btn { min-height: 40px; } .wlist li > .btn:last-of-type { margin-left: auto; min-width: 84px; }
+  .wlist li .t { margin-left: 30px; }
+  .card-give-row { grid-template-columns: 1fr; } .card-now .lam { font-size: 48px; }
+  .np-stack { left: 10px; right: 10px; width: auto; bottom: 84px; }
+  /* Front desk: Today's patients as cards */
+  #patients table, #patients tbody, #patients tr, #patients td { display: block; width: 100%; } #patients thead { display: none; }
+  #patients tr { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 8px; padding: 8px 10px; background: #fff; }
+  #patients td { border: 0; padding: 3px 0; } #patients td:last-child { text-align: left !important; }
+  #patients .mono { white-space: nowrap; }
+  .gen { grid-template-columns: 1fr !important; } .toggles { grid-template-columns: 1fr 1fr; }
+  .modal-bg { padding: 10px 6px; } .pp-grid { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -2191,7 +2220,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-03.4";
+const BOARD_VERSION = "2026-12-03.5";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
