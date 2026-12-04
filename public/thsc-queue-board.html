@@ -51,6 +51,8 @@ button { cursor: pointer; }
 .btn.sm { min-height: 32px; padding: 0 10px; font-size: 13px; }
 .btn.icon { width: 32px; padding: 0; min-height: 32px; }
 .btn.danger { background: #fff; color: #b4233c; border-color: #efb5bf; }
+.card-reset { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f1; }
+.card-reset small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 input[type=text], input[type=tel], input[type=number], input[type=search], input[type=password], select { min-height: 40px; border: 1px solid #d8c79f; border-radius: 8px; background: #fff; padding: 0 10px; width: 100%; }
 input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(216,163,33,.45); outline-offset: 1px; }
 label.field, div.field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #514838; }
@@ -1511,6 +1513,14 @@ function run(state, action, now) {
             announce(state, { at: now, kind: "card", label: `Card ${card.number}`, station: "DESK", counter: counters[counter] });
             return { ok: true, card: card.number, label: `Card ${card.number}` };
         }
+        case "resetCards": {
+            if (!configPinOk(state.settings.configPin, action.configPin))
+                return fail(CONFIG_PIN_NEEDED);
+            // Patients who already got a queue number keep it; only the cards start again at 01.
+            state.cards = [];
+            state.nextCard = 1;
+            return { ok: true };
+        }
         case "cardMissed": {
             const card = (state.cards ?? []).find((item) => item.number === action.card && !item.givenAt);
             if (!card)
@@ -2220,7 +2230,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-04.1";
+const BOARD_VERSION = "2026-12-04.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4566,6 +4576,12 @@ function downloadQueueReport(xlsx, state, now) {
     configUnlocked = null;
     mountConfig();
   }
+  /** System configuration › Laminated cards: the next card and how many are out today. */
+  function cardResetInfo() {
+    const cards = state.cards ?? [];
+    const next = Math.min(Math.max(1, state.nextCard ?? 1), Math.max(1, state.settings.cardCount || 50));
+    return `<b>Next card to call: ${esc(pad2(next))}</b><small>${cards.filter((c) => !c.givenAt).length} called, no queue number yet · ${cards.filter((c) => c.givenAt).length} given a queue number today</small>`;
+  }
   function updateConfig() {
     if (sync.users && sync.user?.role !== "admin") return;
     if ($("#users")) return;
@@ -4574,6 +4590,7 @@ function downloadQueueReport(xlsx, state, now) {
     if ($("#history")) return;
     // Saved elsewhere (another computer, or the desk's TV sound control) while nothing here was changed: show it.
     if (!settingsDirty() && JSON.stringify(state.settings) !== draftSource) { resetDraft(); renderSettings(); return; }
+    const cardInfo = $("#card-reset-info"); if (cardInfo) cardInfo.innerHTML = cardResetInfo();
     renderConfigStatus();
   }
   function renderSettings() {
@@ -4681,6 +4698,7 @@ function downloadQueueReport(xlsx, state, now) {
             <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 50)}" data-set="cardCount" style="max-width:140px"></label>
             <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
+            <div class="card-reset"><div id="card-reset-info">${cardResetInfo()}</div><button type="button" class="btn sm danger" data-act="cardsReset">↺ Reset cards to 01</button></div>
           </div></section>
         <section class="panel"><div class="panel-h"><div><h2>🔔 Patient reminders · ✈️ Telegram</h2><p>Messages to pre-registered patients by the clinic's Telegram bot (free): their queue number, and when they are next in line. Each patient links once: they open the bot, tap Start and share their number. Patients' replies show in 💬 Messages. The server needs internet.</p></div></div>
           <div class="panel-b" style="display:grid;gap:10px">
@@ -6754,6 +6772,10 @@ function downloadQueueReport(xlsx, state, now) {
       }
       case "removeMedia": draft.tvMedia.splice(Number(index), 1); renderMediaList(); refreshDirty(); break;
       case "resetDay": showClearDay(); break;
+      case "cardsReset":
+        if (!confirm("Reset the laminated cards?\n\nThe next card called is 01 again, and the lists of called cards are cleared on every Concierge screen.\nPatients who already got a queue number keep it.")) break;
+        void dispatch({ type: "resetCards", configPin: configUnlocked }, "Laminated cards reset. The next card called is 01.").then((r) => { relockIfPinRefused(r); const info = $("#card-reset-info"); if (info) info.innerHTML = cardResetInfo(); });
+        break;
       case "clearDayCancel": $("#clear-day")?.remove(); break;
       case "layPreview": layVideo = el.dataset.video === "1"; showLayout(); break;
       case "layReset": draft.tvLayout = {}; renderSettings(); refreshDirty(); break;
