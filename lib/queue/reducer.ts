@@ -126,7 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { code: "US", name: "Ultrasound", service: "imaging", location: "Ultrasound Room", selfCheckIn: false, active: true },
     { code: "CN", name: "Concierge", service: "other", location: "Concierge", selfCheckIn: false, active: true },
   ],
-  cardCount: 30,
+  cardCount: 50,
   cardsOn: false,
   cardCounters: ["Concierge 1", "Concierge 2"],
   cardLabel: "Laminated card",

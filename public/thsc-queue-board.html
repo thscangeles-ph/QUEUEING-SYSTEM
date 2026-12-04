@@ -911,7 +911,7 @@ const DEFAULT_SETTINGS = {
         { code: "US", name: "Ultrasound", service: "imaging", location: "Ultrasound Room", selfCheckIn: false, active: true },
         { code: "CN", name: "Concierge", service: "other", location: "Concierge", selfCheckIn: false, active: true },
     ],
-    cardCount: 30,
+    cardCount: 50,
     cardsOn: false,
     cardCounters: ["Concierge 1", "Concierge 2"],
     cardLabel: "Laminated card",
@@ -1496,7 +1496,7 @@ function run(state, action, now) {
                     return fail(`Card ${action.card} is not waiting for a queue number.`);
             }
             else {
-                const count = Math.max(1, state.settings.cardCount ?? 30);
+                const count = Math.max(1, state.settings.cardCount ?? 50);
                 const number = Math.min(Math.max(1, Math.round(state.nextCard ?? 1)), count);
                 // The same card from an earlier round that never got a number is called as the new one.
                 state.cards = state.cards.filter((item) => !(item.number === number && !item.givenAt));
@@ -2220,7 +2220,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-03.5";
+const BOARD_VERSION = "2026-12-04.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4429,7 +4429,7 @@ function downloadQueueReport(xlsx, state, now) {
     draft = structuredClone(state.settings);
     draft.tvMedia = structuredClone(tvMediaOf(draft));
     draft.slideSeconds ??= 10;
-    draft.cardCount ??= 30;
+    draft.cardCount ??= 50;
     draft.cardCounters = cardCounterNames(draft);
     draft.slipPrinter ??= "";
     draft.slipWidth ??= 58;
@@ -4678,7 +4678,7 @@ function downloadQueueReport(xlsx, state, now) {
           <div class="panel-b" style="display:grid;gap:10px">
             <label class="check"><input type="checkbox" data-set="cardsOn" ${draft.cardsOn ? "checked" : ""}><span><b>Use laminated cards</b><small>Adds the counters to Stations (⇄ Change station)</small></span></label>
             <label class="field">Words over the card number on the TV<em>e.g. Laminated card, Queue card, Card number. Shown above the number: NOW CALLING · ${esc((draft.cardLabel || "Laminated card").toUpperCase())} · 07.</em><input type="text" maxlength="40" value="${esc(draft.cardLabel ?? "Laminated card")}" placeholder="Laminated card" data-set="cardLabel" style="max-width:320px"></label>
-            <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 30)}" data-set="cardCount" style="max-width:140px"></label>
+            <label class="field">Number of cards<em>Cards 01 to this number; after the last one the next card is 01 again. Every day starts at 01.</em><input type="number" min="1" max="300" value="${esc(draft.cardCount ?? 50)}" data-set="cardCount" style="max-width:140px"></label>
             <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
           </div></section>
@@ -5446,7 +5446,7 @@ function downloadQueueReport(xlsx, state, now) {
   function renderCardCounter(box, i) {
     const names = cardCounterNames(state.settings);
     const name = names[i];
-    const count = Math.max(1, state.settings.cardCount || 30);
+    const count = Math.max(1, state.settings.cardCount || 50);
     const cards = state.cards ?? [];
     const open = cards.filter((c) => !c.givenAt);
     // The card this counter called last, while it waits for its queue number (not marked did not come).
