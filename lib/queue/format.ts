@@ -98,11 +98,13 @@ export function announcementSpeech(item: Announcement, language: AnnounceLanguag
   // "HMO" is spelled out (H M O), as in the HMO queue numbers.
   const destination = item.destination.replace(/\bHMO\b/g, "H M O");
   const place = destination.replace(/^the /i, "");
+  // An HMO laminated card says "H M O card number 7".
+  const cardWord = item.box === "H" || /^HMO card/i.test(item.label) ? "H M O card" : "Card";
   const english: SpokenLine = item.kind === "card"
-    ? { lang: "en-US", text: `Card number ${card}. Please proceed to ${destination}.` }
+    ? { lang: "en-US", text: `${cardWord} number ${card}. Please proceed to ${destination}.` }
     : { lang: "en-US", text: `Queue number, ${spokenLabel(number)}. Please proceed to ${destination}.` };
   const tagalog: SpokenLine = item.kind === "card"
-    ? { lang: "fil-PH", text: `Card number ${spokenLabelTagalog(card)}. Pakipunta po sa ${place}.` }
+    ? { lang: "fil-PH", text: `${cardWord} number ${spokenLabelTagalog(card)}. Pakipunta po sa ${place}.` }
     : { lang: "fil-PH", text: `Numero ${spokenLabelTagalog(number)}. Pakipunta po sa ${place}.` };
   return language === "en" ? [english] : language === "fil" ? [tagalog] : [english, tagalog];
 }
