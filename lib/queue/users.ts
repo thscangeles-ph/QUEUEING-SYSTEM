@@ -144,7 +144,7 @@ function addTo(store: Store, input: { name?: unknown; username?: unknown; pin?: 
 const lastAdmin = (store: Store, id: string) => !store.users.some((user) => user.id !== id && user.active && user.role === "admin");
 
 /** An administrator's change to the accounts. */
-export function manageUsers(action: { type?: unknown; id?: unknown; name?: unknown; username?: unknown; pin?: unknown; role?: unknown; active?: unknown }): Promise<{ error: string } | { ok: true }> {
+export function manageUsers(action: { type?: unknown; id?: unknown; name?: unknown; username?: unknown; pin?: unknown; role?: unknown; active?: unknown; to?: unknown }): Promise<{ error: string } | { ok: true }> {
   return change((store) => {
     if (action.type === "add") return addTo(store, action);
     const user = store.users.find((item) => item.id === action.id);
@@ -163,8 +163,24 @@ export function manageUsers(action: { type?: unknown; id?: unknown; name?: unkno
       if (user.role === "admin" && user.active && (role !== "admin" || !active) && lastAdmin(store, user.id)) return { error: "Keep at least one active administrator." };
       const name = action.name === undefined ? user.name : clean(action.name, 60);
       if (!name) return { error: "Enter the person's name." };
-      Object.assign(user, { role, active, name });
+      // A new username: the person signs in with it from now on (they stay signed in on their screens).
+      const username = action.username === undefined ? user.username : usernameOf(action.username);
+      if (username !== user.username) {
+        const error = problem(name, username, null, store.users, user.id);
+        if (error) return { error };
+        memory.failures.delete(user.username);
+      }
+      Object.assign(user, { role, active, name, username });
       if (!active) store.sessions = store.sessions.filter((session) => session.userId !== user.id);
+      return { ok: true };
+    }
+    if (action.type === "move") {
+      // The order of the list (dragged in System configuration → Users): the user goes to this place.
+      const to = Math.round(Number(action.to));
+      if (!Number.isFinite(to)) return { error: "Choose where to move the user." };
+      const rest = store.users.filter((item) => item.id !== user.id);
+      rest.splice(Math.max(0, Math.min(rest.length, to)), 0, user);
+      store.users = rest;
       return { ok: true };
     }
     if (action.type === "remove") {
