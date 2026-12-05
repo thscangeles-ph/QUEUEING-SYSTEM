@@ -646,6 +646,33 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
 .st-removed { background: var(--bad-bg); color: var(--bad); } .st-cleared { background: #efebe4; color: #7d725f; }
 .msg-badge { border: 0; cursor: pointer; } .msg-badge.new { background: #b4233c; color: #fff; animation: msg-pulse 1.6s ease-in-out infinite; }
 @keyframes msg-pulse { 50% { opacity: .6; } }
+.sc-box { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 480px; }
+.sc-side { display: grid; grid-template-rows: auto 1fr; min-width: 0; border-right: 1px solid var(--line-soft); }
+.sc-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.sc-tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; } .sc-tabs button.on { background: var(--brown); color: #fff; border-color: var(--brown); }
+.sc-tabs .dot { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #b4233c; color: #fff; font-size: 11px; font-weight: 800; text-align: center; }
+.sc-feed { padding: 12px 14px; display: grid; gap: 10px; align-content: start; max-height: 66vh; overflow-y: auto; background: var(--bg); }
+.sc-msg { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; } .sc-msg.new { border-color: #b4233c; box-shadow: 0 0 0 2px #fde3e8; } .sc-msg.sent { background: #fffaf0; }
+.sc-msg header { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); } .sc-msg header b { color: var(--ink); } .sc-msg header small { white-space: nowrap; }
+.sc-newtag { background: #b4233c; color: #fff; font-size: 10px; } .sc-del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+.sc-pt { margin: 0; font-size: 13px; background: #f4efe4; border-radius: 8px; padding: 4px 8px; justify-self: start; } .sc-pt small { color: var(--muted); }
+.sc-txt { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; }
+.sc-att { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-img { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 4px; width: 132px; cursor: pointer; display: grid; gap: 3px; font: inherit; font-size: 11px; color: var(--muted); }
+.sc-img img { width: 122px; height: 92px; object-fit: contain; border-radius: 7px; background: #f4efe4; display: block; } .sc-img span, .sc-doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-doc { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 13px; cursor: pointer; } .sc-doc small { color: var(--muted); white-space: nowrap; }
+.sc-img:hover, .sc-doc:hover { border-color: var(--gold); }
+.sc-compose { padding: 12px 16px; display: grid; gap: 10px; align-content: start; } .sc-compose h3 { margin: 0; font-size: 15px; }
+.sc-compose textarea { width: 100%; min-height: 110px; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #d8c79f; border-radius: 8px; resize: vertical; }
+.sc-attach { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .sc-attach small { color: var(--muted); font-size: 12px; } .sc-attach label.btn { cursor: pointer; }
+.sc-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .sc-files li { display: flex; align-items: center; gap: 6px; font-size: 13px; background: #f4efe4; border-radius: 8px; padding: 4px 8px; } .sc-files li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sc-files li small { color: var(--muted); } .sc-files li button { border: 0; background: none; cursor: pointer; color: var(--muted); }
+.sc-tag { border: 0; cursor: pointer; background: #e4edf8; color: #2d5d9a; font: inherit; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.sc-pop { position: fixed; left: 16px; bottom: 16px; z-index: 70; display: flex; flex-direction: column-reverse; gap: 8px; width: min(320px, calc(100vw - 32px)); }
+.sc-card { position: relative; background: #fff; border: 1px solid var(--line); border-left: 6px solid #2d5d9a; border-radius: 12px; padding: 9px 12px 11px; box-shadow: 0 14px 34px rgba(47,40,28,.22); animation: np-in .35s ease-out; }
+.sc-card p { margin: 2px 0 0; font-size: 13px; } .sc-card .sc-h { display: flex; gap: 6px; padding-right: 24px; font-size: 12px; font-weight: 700; color: #2d5d9a; text-transform: uppercase; letter-spacing: .05em; margin: 0; } .sc-card .sc-h small { margin-left: auto; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.sc-card .sc-txt { font-size: 14px; } .sc-card .sc-fl { color: var(--muted); } .sc-card .np-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.sc-card .np-btns { display: flex; gap: 6px; margin-top: 8px; } .sc-card .np-btns .btn { flex: 1; justify-content: center; }
+@media (max-width: 860px) { .sc-box { grid-template-columns: 1fr; } .sc-side { border-right: 0; border-bottom: 1px solid var(--line-soft); } .sc-feed { max-height: 46vh; } .sc-pop { bottom: 84px; } }
 .msg-box { display: grid; grid-template-columns: 290px 1fr; min-height: 460px; }
 .msg-list { border-right: 1px solid var(--line-soft); max-height: 70vh; overflow-y: auto; }
 .msg-list button { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line-soft); background: #fff; padding: 10px 14px; font-size: 13px; }
@@ -2428,7 +2455,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.9";
+const BOARD_VERSION = "2026-12-05.10";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3317,7 +3344,7 @@ function downloadQueueReport(xlsx, state, now) {
   setInterval(() => { void refreshInbox(); }, 8000);
   /** The 💬 Messages button in the top bar, red with the number of new messages. */
   function showInbox() {
-    const badge = $(".msg-badge");
+    const badge = $(".msg-badge:not(.sc-badge)");
     if (!badge) return;
     badge.classList.toggle("hidden", !inbox);
     const unread = inbox?.unread ?? 0;
@@ -3380,6 +3407,230 @@ function downloadQueueReport(xlsx, state, now) {
     if (input) input.value = "";
     toast("Reply sent on Telegram.");
     await refreshInbox();
+  }
+
+  // ---------- 📨 Staff messages: notes and files (request forms, results, pictures) between the front desk and the stations ----------
+  // Kept on the clinic server for 30 days. Each screen sees the messages for its own station (or the front desk) and
+  // for everyone; a new one rings and shows a card at the bottom left until it is opened.
+  let scData = null; // { version, messages }
+  let scOpen = false;
+  let scTab = "mine"; // mine | all
+  let scVisit = null; // show only the messages about this patient
+  let scSending = false;
+  const scDraft = { to: "", visitId: "", text: "", files: [] };
+  let scSeen = null; // message ids this screen already knew about (to ring only for new ones)
+  let scPop = [];
+  const scBlobs = new Map();
+  const SC_MAX_FILE = 10 * 1024 * 1024;
+  const SC_ACCEPT = "image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv";
+  const scOn = () => sync.mode === "server" && ["desk", "station"].includes(view) && !locked();
+  /** This screen as a message place: the front desk, a station, or a group of stations. */
+  function scPlace() {
+    if (view === "desk") return { key: "DESK", name: "Front desk", codes: ["DESK"] };
+    const choice = stationChoice();
+    const card = /^(hmo)?cards:([01])$/.exec(choice);
+    if (card) return { key: "DESK", name: cardCounterNames(state.settings, card[1] ? "H" : "R")[Number(card[2])] ?? "Front desk", codes: ["DESK"] };
+    const group = choice.startsWith("group:") ? stationGroups().find(([name]) => name === choice.slice(6)) : null;
+    if (group) return { key: `GROUP:${group[0]}`.toUpperCase().slice(0, 40), name: group[0], codes: group[1].map((st) => st.code) };
+    const code = currentStationCode();
+    return { key: code ?? "DESK", name: code ? stationName(state, code) : "Front desk", codes: [code ?? "DESK"] };
+  }
+  const scForMe = (m, place = scPlace()) => m.to === "ALL" || place.codes.includes(m.to);
+  const scUnread = (m, place = scPlace()) => scForMe(m, place) && m.from.place !== place.key && !m.readBy.includes(place.key);
+  const scSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+  const scIcon = (type) => (type.startsWith("image/") ? "🖼" : type === "application/pdf" ? "📄" : /sheet|excel|csv/.test(type) ? "📊" : "📝");
+  async function scRequest(method, body, query = "") {
+    const pin = readSetting(PIN_KEY);
+    try {
+      const response = await fetch(`${syncServer()}/api/staff-chat${query}`, { method, cache: "no-store", headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(pin ? { "x-queue-pin": pin } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return await response.json().catch(() => ({ ok: false, error: response.status === 413 ? "The files are too big. Send fewer files." : "The queue server did not answer." }));
+    } catch {
+      return { ok: false, error: "The queue server could not be reached." };
+    }
+  }
+  async function refreshStaffChat() {
+    if (!scOn()) { showStaffChatBadge(); return; }
+    const body = await scRequest("GET", null, scData ? `?v=${scData.version}` : "");
+    if (!body.available) { scData = null; showStaffChatBadge(); return; }
+    if (!body.same && Array.isArray(body.messages)) scData = { version: body.version, messages: body.messages };
+    if (!scData) return;
+    const place = scPlace();
+    // New messages for this screen since it was opened: ring and show a card (not for the ones already there).
+    const fresh = scSeen ? scData.messages.filter((m) => !scSeen.has(m.id) && scUnread(m, place)) : [];
+    scSeen = new Set(scData.messages.map((m) => m.id));
+    if (fresh.length && !scOpen) {
+      scPop = [...fresh.map((m) => m.id), ...scPop].slice(0, 3);
+      const code = place.codes[0];
+      playTone(code && toneOf(code) !== "off" ? toneOf(code) : "ding");
+    }
+    showStaffChatBadge();
+    renderStaffPop();
+    if (scOpen) renderStaffChat(false);
+  }
+  setInterval(() => { void refreshStaffChat(); }, 5000);
+  /** The 📨 Staff messages button in the top bar, red with the number of new messages for this screen. */
+  function showStaffChatBadge() {
+    const badge = $(".sc-badge");
+    if (!badge) return;
+    badge.classList.toggle("hidden", !scOn() || !scData);
+    const unread = scData ? scData.messages.filter((m) => scUnread(m)).length : 0;
+    badge.classList.toggle("new", unread > 0);
+    badge.textContent = `📨 Staff messages${unread ? ` · ${unread} new` : ""}`;
+  }
+  /** A card at the bottom left for each new message, until it is opened or closed. */
+  function renderStaffPop() {
+    let box = $("#sc-pop");
+    if (!box) { box = document.createElement("div"); box.id = "sc-pop"; box.className = "sc-pop"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
+    const list = scOn() && !scOpen ? scPop.map((id) => scData?.messages.find((m) => m.id === id)).filter((m) => m && scUnread(m)) : [];
+    scPop = list.map((m) => m.id);
+    box.innerHTML = list.map((m) => `<div class="sc-card" role="status"><button type="button" class="np-x" data-act="scPopClose" data-id="${m.id}" aria-label="Close">✕</button>
+      <p class="sc-h">📨 New staff message<small>${formatTime(m.at)}</small></p>
+      <p class="sc-from">From <b>${esc(m.from.name)}</b> · ${esc(m.from.placeName)} → ${esc(m.toName)}</p>
+      ${m.label ? `<p class="sc-pt">🎫 <b class="mono">${esc(m.label)}</b> ${esc(m.patient ?? "")}</p>` : ""}
+      ${m.text ? `<p class="sc-txt">${esc(m.text.length > 120 ? `${m.text.slice(0, 120)}…` : m.text)}</p>` : ""}
+      ${m.files.length ? `<p class="sc-fl">📎 ${m.files.map((f) => esc(f.name)).join(", ")}</p>` : ""}
+      <div class="np-btns"><button type="button" class="btn sm gold" data-act="openStaffChat" data-id="${m.id}">Open</button></div></div>`).join("");
+  }
+  /** Today's patients to choose from (the patient a message is about). */
+  const scPatients = () => state.visits.filter((v) => !v.cancelled && v.name).sort((a, b) => a.createdAt - b.createdAt);
+  const chatCount = (v) => (scData ? scData.messages.filter((m) => m.visitId === v.id).length : 0);
+  /** 📨 on a patient who has staff messages (e.g. a request form): opens them. */
+  const chatTag = (v) => { const n = chatCount(v); return n ? ` <button type="button" class="tag sc-tag" data-act="openStaffChat" data-visit="${v.id}" title="Staff messages about this patient">📨 ${n}</button>` : ""; };
+  function scDestinations() {
+    return [["ALL", "Everyone (front desk and all stations)"], ["DESK", "Front desk"], ...state.settings.stations.filter((st) => st.active).map((st) => [st.code, `${st.code} · ${st.name}`])];
+  }
+  function renderStaffChat(full) {
+    const box = $("#staff-chat-box");
+    if (!box) return;
+    if (!scOpen || !scOn()) { box.innerHTML = ""; return; }
+    const place = scPlace();
+    if (full || !$("#sc-feed")) {
+      if (!scDraft.to) scDraft.to = place.key === "DESK" ? "ALL" : "DESK";
+      box.innerHTML = `<div class="modal-bg" data-act="closeStaffChatBg"><section class="panel modal" style="width:min(1060px,100%)" role="dialog" aria-label="Staff messages">
+        <div class="panel-h"><div><h2>📨 Staff messages</h2><p>Notes and files (request forms, results, pictures) between the front desk and the stations. This screen: <b>${esc(place.name)}</b>. Kept for 30 days.</p></div><button class="btn sm ghost" data-act="closeStaffChat">Close</button></div>
+        <div class="sc-box">
+          <div class="sc-side"><div class="seg sc-tabs" id="sc-tabs"></div><div class="sc-feed" id="sc-feed" aria-live="polite"></div></div>
+          <form class="sc-compose" id="sc-form">
+            <h3>✏️ New message</h3>
+            <label class="field">To<select id="sc-to">${scDestinations().map(([code, name]) => `<option value="${esc(code)}"${scDraft.to === code ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+            <label class="field">About a patient<em>Optional — the message shows on that patient</em><select id="sc-visit"><option value="">— No patient —</option>${scPatients().map((v) => `<option value="${v.id}"${scDraft.visitId === v.id ? " selected" : ""}>${esc(currentLabel(v))} · ${esc(v.name)}</option>`).join("")}</select></label>
+            <label class="field">Message<textarea id="sc-text" maxlength="2000" placeholder="e.g. Request form for X-ray attached. Please do Chest PA."></textarea></label>
+            <div class="sc-attach"><label class="btn sm outline" for="sc-file">📎 Attach files</label><input type="file" id="sc-file" multiple accept="${SC_ACCEPT}" hidden><small>Pictures, PDF, Word, Excel · up to 10 MB each, 5 files</small></div>
+            <ul class="sc-files" id="sc-files"></ul>
+            <p class="yt-hint err" id="sc-error" role="alert"></p>
+            <button type="submit" class="btn" id="sc-send">✈️ Send</button>
+          </form>
+        </div></section></div>`;
+      const text = $("#sc-text");
+      text.value = scDraft.text;
+      text.addEventListener("input", () => { scDraft.text = text.value; });
+      text.addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void scSend(); } });
+      $("#sc-to").addEventListener("change", (event) => { scDraft.to = event.target.value; });
+      $("#sc-visit").addEventListener("change", (event) => { scDraft.visitId = event.target.value; });
+      $("#sc-file").addEventListener("change", (event) => { void scAddFiles([...event.target.files]); event.target.value = ""; });
+      $("#sc-form").addEventListener("submit", (event) => { event.preventDefault(); void scSend(); });
+      // Files dropped on the window are attached.
+      box.querySelector(".sc-compose").addEventListener("dragover", (event) => event.preventDefault());
+      box.querySelector(".sc-compose").addEventListener("drop", (event) => { event.preventDefault(); void scAddFiles([...(event.dataTransfer?.files ?? [])]); });
+      renderScFiles();
+    }
+    const all = scData?.messages ?? [];
+    const mine = all.filter((m) => scForMe(m, place) || m.from.place === place.key);
+    const unread = all.filter((m) => scUnread(m, place)).length;
+    const visit = scVisit && state.visits.find((v) => v.id === scVisit);
+    $("#sc-tabs").innerHTML = `<button type="button" class="${scTab === "mine" && !visit ? "on" : ""}" data-act="scTab" data-tab="mine">For ${esc(place.name)}${unread ? ` <span class="dot">${unread}</span>` : ""}</button><button type="button" class="${scTab === "all" && !visit ? "on" : ""}" data-act="scTab" data-tab="all">All messages</button>${visit ? `<button type="button" class="on">🎫 ${esc(currentLabel(visit))} · ${esc(visit.name)} <span data-act="scTab" data-tab="mine" title="Show all">✕</span></button>` : ""}`;
+    const shown = (visit ? all.filter((m) => m.visitId === visit.id) : scTab === "all" ? all : mine).slice().reverse();
+    const feed = $("#sc-feed");
+    const key = `${scTab}|${scVisit}|${scData?.version}`;
+    if (feed.dataset.key !== key) {
+      feed.innerHTML = shown.length ? shown.map((m) => {
+        const isNew = scUnread(m, place);
+        const mineSent = m.from.place === place.key;
+        const canDelete = isAdmin() || (sync.user && m.from.username === sync.user.username);
+        const pv = m.visitId ? state.visits.find((v) => v.id === m.visitId) : null;
+        return `<article class="sc-msg${isNew ? " new" : ""}${mineSent ? " sent" : ""}">
+          <header><span><b>${esc(m.from.name)}</b> · ${esc(m.from.placeName)} → <b>${esc(m.toName)}</b>${isNew ? ' <span class="tag sc-newtag">NEW</span>' : ""}</span><small>${esc(msgTime(m.at))}${canDelete ? ` <button type="button" class="sc-del" data-act="scDelete" data-id="${m.id}" title="Remove this message and its files">✕</button>` : ""}</small></header>
+          ${m.label ? `<p class="sc-pt">🎫 <b class="mono">${esc(pv ? currentLabel(pv) : m.label)}</b> ${esc(pv?.name || m.patient || "")}${pv ? ` <small>${esc(currentStep(pv) ? stationName(state, currentStep(pv).station) : "visit complete")}</small>` : ""}</p>` : ""}
+          ${m.text ? `<p class="sc-txt">${esc(m.text)}</p>` : ""}
+          ${m.files.length ? `<div class="sc-att">${m.files.map((f) => f.type.startsWith("image/")
+            ? `<button type="button" class="sc-img" data-act="scFile" data-id="${f.id}" title="Open ${esc(f.name)}"><img data-sc-img="${f.id}" data-type="${esc(f.type)}" alt="${esc(f.name)}"><span>${esc(f.name)}</span></button>`
+            : `<button type="button" class="sc-doc" data-act="scFile" data-id="${f.id}">${scIcon(f.type)} <span>${esc(f.name)}</span><small>${scSize(f.size)}</small></button>`).join("")}</div>` : ""}
+        </article>`;
+      }).join("") : `<p class="empty">${visit ? "No messages about this patient yet." : scTab === "all" ? "No messages yet." : `No messages for ${esc(place.name)} yet.`}</p>`;
+      feed.dataset.key = key;
+      feed.querySelectorAll("img[data-sc-img]").forEach((img) => void scBlob(img.dataset.scImg, img.dataset.type).then((url) => { if (url) img.src = url; }));
+    }
+    // Opening the window marks this screen's new messages as read (on every computer of this place).
+    const toRead = all.filter((m) => scUnread(m, place)).map((m) => m.id);
+    if (toRead.length) {
+      for (const m of all) if (toRead.includes(m.id)) m.readBy.push(place.key);
+      showStaffChatBadge();
+      void scRequest("POST", { type: "read", place: place.key, ids: toRead });
+    }
+  }
+  function renderScFiles() {
+    const list = $("#sc-files");
+    if (!list) return;
+    list.innerHTML = scDraft.files.map((f, i) => `<li>${scIcon(f.type)} <span>${esc(f.name)}</span><small>${scSize(f.size)}</small><button type="button" data-act="scUnattach" data-index="${i}" aria-label="Remove ${esc(f.name)}">✕</button></li>`).join("");
+  }
+  async function scAddFiles(files) {
+    const error = $("#sc-error");
+    for (const file of files) {
+      if (scDraft.files.length >= 5) { error.textContent = "Attach at most 5 files in one message."; break; }
+      if (file.size > SC_MAX_FILE) { error.textContent = `${file.name} is too big. Each file can be up to 10 MB.`; continue; }
+      const type = file.type || (/\.docx$/i.test(file.name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.xlsx$/i.test(file.name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : /\.csv$/i.test(file.name) ? "text/csv" : "");
+      const data = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => resolve(""); reader.readAsDataURL(file); });
+      if (!data) { error.textContent = `${file.name} could not be read.`; continue; }
+      scDraft.files.push({ name: file.name, type, size: file.size, data });
+    }
+    renderScFiles();
+  }
+  async function scSend() {
+    if (scSending) return;
+    const error = $("#sc-error");
+    if (!scDraft.text.trim() && !scDraft.files.length) { error.textContent = "Type a message or attach a file."; return; }
+    const place = scPlace();
+    const to = scDraft.to || "ALL";
+    const toName = to === "ALL" ? "Everyone" : to === "DESK" ? "Front desk" : `${to} · ${stationName(state, to)}`;
+    const v = scDraft.visitId ? state.visits.find((x) => x.id === scDraft.visitId) : null;
+    scSending = true;
+    const button = $("#sc-send");
+    if (button) { button.disabled = true; button.textContent = scDraft.files.length ? "Sending the files…" : "Sending…"; }
+    const body = await scRequest("POST", { type: "send", to, toName, place: place.key, placeName: place.name, text: scDraft.text, ...(v ? { visitId: v.id, label: currentLabel(v), patient: v.name } : {}), files: scDraft.files.map(({ name, type, data }) => ({ name, type, data })) });
+    scSending = false;
+    if (button) { button.disabled = false; button.textContent = "✈️ Send"; }
+    if (!body.ok) { if (error) error.textContent = body.error || "The message could not be sent."; return; }
+    Object.assign(scDraft, { text: "", files: [], visitId: "" });
+    if ($("#sc-text")) $("#sc-text").value = "";
+    if ($("#sc-visit")) $("#sc-visit").value = "";
+    if (error) error.textContent = "";
+    renderScFiles();
+    toast(`Message sent to ${toName}.`);
+    await refreshStaffChat();
+  }
+  /** A file of a message, fetched with this screen's sign-in (files are not open to the public). */
+  async function scBlob(id, type) {
+    if (scBlobs.has(id)) return scBlobs.get(id);
+    const pin = readSetting(PIN_KEY);
+    try {
+      const response = await fetch(`${syncServer()}/api/staff-chat/file/${id}`, { cache: "no-store", headers: pin ? { "x-queue-pin": pin } : {} });
+      if (!response.ok) return null;
+      const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: type || response.headers.get("content-type") || "" }));
+      scBlobs.set(id, url);
+      return url;
+    } catch {
+      return null;
+    }
+  }
+  async function scOpenFile(id) {
+    const file = scData?.messages.flatMap((m) => m.files).find((f) => f.id === id);
+    if (!file) return;
+    const win = file.type.startsWith("image/") || file.type === "application/pdf" ? window.open("", "_blank") : null;
+    const url = await scBlob(id, file.type);
+    if (!url) { win?.close(); toast("The file could not be opened.", true); return; }
+    if (win) { win.location.href = url; return; }
+    const a = document.createElement("a");
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
   }
 
   // ---------- 📅 History: every visit of every day, from the clinic server's database ----------
@@ -3524,13 +3775,16 @@ function downloadQueueReport(xlsx, state, now) {
       <header class="top"><div class="top-in">
         <div class="top-row">
           <div class="brand"><img src="${LOGO}" alt=""><div><small class="clinic-name">${esc(clinicNameOf(state?.settings).toUpperCase())}</small><b>Queue Board · ${{ desk: "Front Desk", station: "Stations", config: "System Configuration", history: "History" }[view]}</b></div></div>
-          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
+          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device msg-badge sc-badge hidden" data-act="openStaffChat" title="Notes and files between the front desk and the stations">📨 Staff messages</button><button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
         </div>
         <nav class="nav">${nav.map(link).join("")}${isAdmin() ? link(["config", "#config", "⚙ System configuration"]) : ""}</nav>
       </div></header>
-      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><div id="main"></div></main><div id="messages-box"></div>`;
+      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div>`;
     showInbox();
     void refreshInbox();
+    showStaffChatBadge();
+    void refreshStaffChat();
+    if (scOpen) renderStaffChat(true);
     if (msgOpen) renderMessages(true);
     if (view === "desk") mountDesk();
     else if (view === "config") mountConfig();
@@ -4612,7 +4866,7 @@ function downloadQueueReport(xlsx, state, now) {
       const live = status === "waiting" || status === "called";
       return `<tr class="${v.cancelled ? "cancelled" : ""}">
         <td><span class="q mono${v.priority ? " prio" : ""}"${v.priority ? ` title="Priority lane"` : ""}>${esc(currentLabel(v))}</span><small>${v.expected ? `Pre-registered${v.appointment ? ` · 🕘 ${esc(v.appointment)}` : ""}` : `Arrived ${formatTime(v.createdAt)}`}</small></td>
-        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday or requesting physician">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
+        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${chatTag(v)}${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday or requesting physician">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
         <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${(v.timed ?? []).map((t) => `<span class="tag timed" title="Timed test: back to ${esc(stationName(state, t.station))} at ${formatTime(t.readyAt)}">⏱ ${esc(t.station)} ${formatTime(t.readyAt)}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
@@ -5700,7 +5954,7 @@ function downloadQueueReport(xlsx, state, now) {
       return `<span class="rs ${cls}" title="${esc(nameOf(st.station))}${cls === "done" ? " · done" : cls === "now" ? " · now" : cls === "here" ? " · this station" : ""}">${mark ? `${mark} ` : ""}<b>${esc(st.station)}</b> ${esc(nameOf(st.station))}${cls === "here" ? " · here" : ""}</span>`;
     }).join('<span class="ar">→</span>')}</div>`;
     return `<section class="panel"><div class="panel-h"><div><h2>🔜 Coming up · still at another station</h2><p>Patients who have ${esc(title)} later in their visit. They join your line when they finish where they are now.</p></div><span class="count">${rows.length}</span></div>
-      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${procTags(r.v, r.target)}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span>${routeLine(r)}</li>`).join("")}</ul></div></section>`;
+      <div class="panel-b"><ul class="wlist soon-list">${rows.map((r) => `<li class="soon"><div class="who"><b class="mono${r.v.priority ? " prio" : ""}">${esc(ticketLabel(r.v, r.target))}</b><span>${esc(r.v.name)}${chatTag(r.v)}${multi ? ` <span class="tag" style="background:#e4edf8;color:#2d5d9a">${esc(nameOf(r.target))}</span>` : ""}${procTags(r.v, r.target)}${groupTag(r.v) ? ` ${groupTag(r.v)}` : ""}${r.v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div>${where(r)}<span class="soon-next">${r.before === 0 ? "→ comes here next" : `→ ${r.before} more service${r.before === 1 ? "" : "s"} first`}</span>${routeLine(r)}</li>`).join("")}</ul></div></section>`;
   }
   // Doctor's charges for the patient being seen, kept per patient until the consultation is finished.
   const billingDraft = {};
@@ -5976,7 +6230,7 @@ function downloadQueueReport(xlsx, state, now) {
               const step = currentStep(v);
               const upcoming = v.steps[v.steps.indexOf(step) + 1];
               return `<div><p class="num mono">${esc(ticketLabel(v, code))}</p>${prioLane(v, 14)}
-                <p class="who">${esc(v.name)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}</p>${procTags(v, code, true) ? `<p style="margin:6px 0 0">${procTags(v, code, true)}</p>` : ""}
+                <p class="who">${esc(v.name)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}</p>${procTags(v, code, true) ? `<p style="margin:6px 0 0">${procTags(v, code, true)}</p>` : ""}
                 ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
                 <p class="meta">${esc(nameOf(code))} · called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button></div>
@@ -5988,7 +6242,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <div class="col">
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(name)} · ${n}</h2><p>One line for ${members.map((st) => esc(st.name)).join(", ")}: priority lane first, then in the order they joined.</p></div></div>
-            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel(codes, members.map((st) => st.name).join(", "))}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map(({ v, code }) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span>${esc(v.name)} ${testTag(code)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -6060,7 +6314,7 @@ function downloadQueueReport(xlsx, state, now) {
               const step = currentStep(v);
               const upcoming = v.steps[v.steps.indexOf(step) + 1];
               return `<div><p class="num mono">${esc(ticketLabel(v, station.code))}</p>${prioLane(v, 14)}
-                <p class="who">${esc(v.name)}${groupTag(v, true) ? ` ${groupTag(v, true).replace('<span class="tag ', '<span style="vertical-align:middle" class="tag ')}` : ""}${v.newPatient ? ` <span class="tag new" style="vertical-align:middle">New patient</span>` : ""}</p>${procTags(v, station.code, true) ? `<p style="margin:6px 0 0">${procTags(v, station.code, true)}</p>` : ""}
+                <p class="who">${esc(v.name)}${chatTag(v)}${groupTag(v, true) ? ` ${groupTag(v, true).replace('<span class="tag ', '<span style="vertical-align:middle" class="tag ')}` : ""}${v.newPatient ? ` <span class="tag new" style="vertical-align:middle">New patient</span>` : ""}</p>${procTags(v, station.code, true) ? `<p style="margin:6px 0 0">${procTags(v, station.code, true)}</p>` : ""}
                 ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
                 <p class="meta">Called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${step.calls > 1 ? ` · called ${step.calls}×` : ""}${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 ${station.service === "cashier" && payItems(state, v).length ? `<div class="topay">💳 <b>To pay:</b> ${payItems(state, v).map(esc).join(" · ")}</div>` : ""}
@@ -6078,7 +6332,7 @@ function downloadQueueReport(xlsx, state, now) {
         <div class="col">
           ${timedPanel(station)}
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(station.name)}</h2><p>Priority lane patients are called first, then in arrival order.${reorder ? " Drag ⠿ to change who is called next." : ""}</p></div></div>
-            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -7002,6 +7256,20 @@ function downloadQueueReport(xlsx, state, now) {
       case "openMessages": msgOpen = true; msgChat = (inbox?.chats.find((chat) => chat.unread) ?? inbox?.chats[0])?.chatId ?? null; renderMessages(true); $("#msg-text")?.focus(); break;
       case "closeMessages": msgOpen = false; renderMessages(true); break;
       case "closeMessagesBg": if (event.target === el) { msgOpen = false; renderMessages(true); } break;
+      case "openStaffChat": {
+        scOpen = true; scVisit = el.dataset.visit || null; scTab = "mine";
+        const m = el.dataset.id && scData?.messages.find((x) => x.id === el.dataset.id);
+        if (el.dataset.visit) scDraft.visitId = el.dataset.visit;
+        if (m && !scForMe(m)) scTab = "all";
+        scPop = []; renderStaffPop(); renderStaffChat(true); $("#sc-text")?.focus(); break;
+      }
+      case "closeStaffChat": scOpen = false; renderStaffChat(true); break;
+      case "closeStaffChatBg": if (event.target === el) { scOpen = false; renderStaffChat(true); } break;
+      case "scTab": scTab = el.dataset.tab === "all" ? "all" : "mine"; scVisit = null; renderStaffChat(false); break;
+      case "scPopClose": scPop = scPop.filter((x) => x !== el.dataset.id); renderStaffPop(); break;
+      case "scUnattach": scDraft.files.splice(Number(el.dataset.index), 1); renderScFiles(); break;
+      case "scFile": void scOpenFile(el.dataset.id); break;
+      case "scDelete": if (confirm("Remove this message and its files for everyone?")) void scRequest("POST", { type: "delete", id: el.dataset.id }).then((r) => { if (!r.ok) toast(r.error || "Not removed.", true); else { toast("Message removed."); void refreshStaffChat(); } }); break;
       case "msgChat": msgChat = Number(el.dataset.chat); renderMessages(false); $("#msg-text")?.focus(); break;
       case "msgQuick": { msgDraft = el.dataset.text; const input = $("#msg-text"); if (input) { input.value = msgDraft; input.focus(); } break; }
       case "msgSend": void sendMessageReply(); break;
