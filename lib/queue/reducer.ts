@@ -1,4 +1,4 @@
-import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
+import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
@@ -521,7 +521,41 @@ function finishStep(visit: Visit, now: number, sendTo?: string) {
   const following = visit.steps[index + 1];
   if (following) {
     following.status = "waiting";
-    following.queuedAt = now;
+    // Back from a timed test: the old place in this line.
+    following.queuedAt = following.resumeQueuedAt ?? now;
+    delete following.resumeQueuedAt;
+  }
+}
+
+/** ⏱ A timed test is due: the patient joins the station's line, first; a line they were in keeps their place for later. */
+function bringBack(visit: Visit, entry: TimedReturn, dueAt: number, now: number) {
+  visit.timed = (visit.timed ?? []).filter((item) => item !== entry);
+  if (!visit.timed.length) delete visit.timed;
+  const index = visit.steps.findIndex((step) => step.status !== "done");
+  const current = visit.steps[index];
+  if (current && current.station === entry.station && current.status !== "called") {
+    current.status = "waiting";
+    current.queuedAt = dueAt;
+    current.lineOrder = -1;
+    current.timedDraw = entry.draw;
+    return;
+  }
+  const step = makeStep(entry.station, now, false);
+  step.timedDraw = entry.draw;
+  step.lineOrder = -1;
+  if (!current) {
+    step.status = "waiting";
+    step.queuedAt = dueAt;
+    visit.steps.push(step);
+  } else if (current.status === "called") {
+    // Being served elsewhere: the timed test comes right after.
+    visit.steps.splice(index + 1, 0, step);
+  } else {
+    current.resumeQueuedAt = current.status === "waiting" ? current.queuedAt : null;
+    current.status = "pending";
+    step.status = "waiting";
+    step.queuedAt = dueAt;
+    visit.steps.splice(index, 0, step);
   }
 }
 
@@ -1125,6 +1159,41 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       }
       visit.steps = [...done, ...locked, ...next];
       return { ok: true, visitId: visit.id, label: currentLabel(visit) };
+    }
+    case "setTimed": {
+      const visit = findVisit(action.visitId);
+      if (!visit || !isRegistered(visit)) return fail("Patient not found.");
+      const station = findStation(state, action.station);
+      if (!station?.active) return fail("Choose an available station.");
+      const minutes = Math.round(Number(action.minutes));
+      if (!(minutes >= 5 && minutes <= 180 && minutes % 5 === 0)) return fail("Choose from 5 minutes to 3 hours.");
+      const step = currentStep(visit);
+      if (step?.station === station.code && step.status === "called") finishStep(visit, now);
+      else if (!visit.steps.some((item) => item.station === station.code && item.status === "done")) return fail(`${visit.name || "This patient"} was not served at ${station.name} yet.`);
+      const draw = visit.steps.filter((item) => item.station === station.code && item.status === "done").length + 1;
+      visit.timed = [...(visit.timed ?? []).filter((item) => item.station !== station.code), { station: station.code, readyAt: now + minutes * 60000, setAt: now, minutes, draw }];
+      const next = currentStep(visit);
+      return { ok: true, visitId: visit.id, label: next ? ticketLabel(visit, next.station) : undefined };
+    }
+    case "cancelTimed": {
+      const visit = findVisit(action.visitId);
+      const kept = (visit?.timed ?? []).filter((item) => item.station !== action.station);
+      if (!visit || kept.length === (visit.timed ?? []).length) return fail("That timed test was not found.");
+      if (kept.length) visit.timed = kept; else delete visit.timed;
+      return { ok: true };
+    }
+    case "timedDue": {
+      let count = 0;
+      for (const visit of state.visits) {
+        if (visit.cancelled || visit.expected || !visit.timed?.length) continue;
+        for (const entry of [...visit.timed]) {
+          const early = action.visitId === visit.id && action.station === entry.station;
+          if (entry.readyAt > now && !early) continue;
+          bringBack(visit, entry, early ? now : entry.readyAt, now);
+          count += 1;
+        }
+      }
+      return count ? { ok: true, count } : fail("No timed test is due yet.");
     }
     case "requeue": {
       const visit = findVisit(action.visitId);

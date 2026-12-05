@@ -52,13 +52,22 @@ export type Step = {
   billing?: Billing;
   /** Procedures tagged at registration for this service (e.g. Chest PA), shown at the station. */
   procedures?: string[];
+  /** ⏱ A timed test (e.g. the 2nd blood draw of a fasting test): which draw this is. */
+  timedDraw?: number;
+  /** A line the patient left for a timed test: their old place in it, kept for when they come back. */
+  resumeQueuedAt?: number | null;
 };
+
+/** ⏱ Fasting / timed test: the patient comes back to this station when the time is up. */
+export type TimedReturn = { station: string; readyAt: number; setAt: number; minutes: number; draw: number };
 
 /** note: the doctor's note to the Cashier, e.g. a discount or an adjusted fee. */
 export type Billing = { fee: "pf" | "none"; items: string[]; note?: string };
 
 export type Visit = {
   id: string;
+  /** ⏱ Timed tests still to come back for (e.g. the next blood draw in 30 minutes). */
+  timed?: TimedReturn[];
   /** Daily sequence number shared by every service of the visit (the 01 in 01-C1-W). */
   seq: number;
   kind: PatientKind;
@@ -335,6 +344,11 @@ export type QueueAction =
   | { type: "call"; station: string; visitId?: string; visitIds?: string[] }
   | { type: "recall"; visitId: string }
   | { type: "complete"; visitId: string; sendTo?: string; billing?: Billing }
+  /** ⏱ Fasting / timed test: the patient comes back to this station after these minutes (5 to 180); completes the service being given here. */
+  | { type: "setTimed"; visitId: string; station: string; minutes: number }
+  | { type: "cancelTimed"; visitId: string; station: string }
+  /** Timed tests whose time is up join their station's line, first; with visitId and station, that one now (early). */
+  | { type: "timedDue"; visitId?: string; station?: string }
   | { type: "miss"; visitId: string }
   | { type: "callBack"; station: string; visitId: string }
   | { type: "backToLine"; station: string; visitId: string }

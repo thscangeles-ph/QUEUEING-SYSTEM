@@ -119,6 +119,14 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 .serving .topay { margin: 12px 0 0; background: #4a3612; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; color: #f4e8c7; font-size: 15px; }
 .route-edit { border: 1px solid var(--line); background: #fff; color: var(--primary); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
 .route-edit:hover { border-color: var(--gold); background: #fff9e9; }
+.serving .timed { border-top: 1px solid #4a3d27; padding-top: 14px; }
+.serving .timed p.t-note { color: #cbbd9d; font-size: 13px; margin: 8px 0 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.serving .send .timed-go { border-color: #7fd1c9; color: #7fd1c9; }
+.tmr { font-weight: 700; color: #1f6f6b; background: #e1f3f1; border-radius: 999px; padding: 4px 10px; font-size: 13px; white-space: nowrap; } .tmr.due { color: #fff; background: #1f6f6b; }
+.tsel { border: 1px solid var(--line); border-radius: 8px; min-height: 32px; padding: 0 6px; font: inherit; font-size: 13px; background: #fff; max-width: 150px; }
+.timed-served { display: inline-flex; gap: 6px; align-items: center; }
+.tag.timed { background: #1f6f6b !important; color: #fff !important; }
+.timed-panel { border-color: #9fd8d1; } .timed-panel .panel-h { background: #effaf8; }
 .route-count { margin: 0; font-size: 12.5px; color: var(--muted); } .route-count.over { color: #b4233c; font-weight: 700; }
 .steps li.dropped { background: #fff1f3; border-color: #efb5bf; } .steps li.dropped .name { color: #8e2738; text-decoration: line-through; }
 .route-edit.add { border-color: #9fd3a8; background: #eef8ef; color: #2f6f3a; } .route-edit.add:hover { border-color: #2f6f3a; }
@@ -152,7 +160,7 @@ a.btn { text-decoration: none; }
 /* New patient pop-up: cards at the right edge of a station screen when a patient joins its line. */
 .np-stack { position: fixed; right: 16px; bottom: 16px; z-index: 70; display: flex; flex-direction: column-reverse; gap: 8px; width: min(300px, calc(100vw - 32px)); pointer-events: none; }
 .np-card { pointer-events: auto; position: relative; overflow: hidden; background: #fff; border: 1px solid var(--line); border-left: 6px solid #2f6b3a; border-radius: 12px; padding: 9px 12px 11px; box-shadow: 0 14px 34px rgba(47,40,28,.22); animation: np-in .35s ease-out; }
-.np-card.prio { border-left-color: #f5b301; } .np-card.hmo { border-left-color: #5b3f8c; }
+.np-card.prio { border-left-color: #f5b301; } .np-card.hmo { border-left-color: #5b3f8c; } .np-card.timed { border-left-color: #1f6f6b; background: #effaf8; } .np-card.timed .np-h { color: #1f6f6b; }
 .np-card .np-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 700; color: #2f6b3a; text-transform: uppercase; letter-spacing: .06em; } .np-card.prio .np-h { color: #9a6a00; } .np-card.hmo .np-h { color: #5b3f8c; }
 .np-card .np-h small { margin-left: auto; color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; white-space: nowrap; }
 .np-card .np-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; } .np-card .np-x:hover { background: #f4efe4; }
@@ -1447,7 +1455,43 @@ function finishStep(visit, now, sendTo) {
     const following = visit.steps[index + 1];
     if (following) {
         following.status = "waiting";
-        following.queuedAt = now;
+        // Back from a timed test: the old place in this line.
+        following.queuedAt = following.resumeQueuedAt ?? now;
+        delete following.resumeQueuedAt;
+    }
+}
+/** ⏱ A timed test is due: the patient joins the station's line, first; a line they were in keeps their place for later. */
+function bringBack(visit, entry, dueAt, now) {
+    visit.timed = (visit.timed ?? []).filter((item) => item !== entry);
+    if (!visit.timed.length)
+        delete visit.timed;
+    const index = visit.steps.findIndex((step) => step.status !== "done");
+    const current = visit.steps[index];
+    if (current && current.station === entry.station && current.status !== "called") {
+        current.status = "waiting";
+        current.queuedAt = dueAt;
+        current.lineOrder = -1;
+        current.timedDraw = entry.draw;
+        return;
+    }
+    const step = makeStep(entry.station, now, false);
+    step.timedDraw = entry.draw;
+    step.lineOrder = -1;
+    if (!current) {
+        step.status = "waiting";
+        step.queuedAt = dueAt;
+        visit.steps.push(step);
+    }
+    else if (current.status === "called") {
+        // Being served elsewhere: the timed test comes right after.
+        visit.steps.splice(index + 1, 0, step);
+    }
+    else {
+        current.resumeQueuedAt = current.status === "waiting" ? current.queuedAt : null;
+        current.status = "pending";
+        step.status = "waiting";
+        step.queuedAt = dueAt;
+        visit.steps.splice(index, 0, step);
     }
 }
 function sanitizeSettings(input) {
@@ -2074,6 +2118,52 @@ function run(state, action, now) {
             visit.steps = [...done, ...locked, ...next];
             return { ok: true, visitId: visit.id, label: currentLabel(visit) };
         }
+        case "setTimed": {
+            const visit = findVisit(action.visitId);
+            if (!visit || !isRegistered(visit))
+                return fail("Patient not found.");
+            const station = findStation(state, action.station);
+            if (!station?.active)
+                return fail("Choose an available station.");
+            const minutes = Math.round(Number(action.minutes));
+            if (!(minutes >= 5 && minutes <= 180 && minutes % 5 === 0))
+                return fail("Choose from 5 minutes to 3 hours.");
+            const step = currentStep(visit);
+            if (step?.station === station.code && step.status === "called")
+                finishStep(visit, now);
+            else if (!visit.steps.some((item) => item.station === station.code && item.status === "done"))
+                return fail(`${visit.name || "This patient"} was not served at ${station.name} yet.`);
+            const draw = visit.steps.filter((item) => item.station === station.code && item.status === "done").length + 1;
+            visit.timed = [...(visit.timed ?? []).filter((item) => item.station !== station.code), { station: station.code, readyAt: now + minutes * 60000, setAt: now, minutes, draw }];
+            const next = currentStep(visit);
+            return { ok: true, visitId: visit.id, label: next ? ticketLabel(visit, next.station) : undefined };
+        }
+        case "cancelTimed": {
+            const visit = findVisit(action.visitId);
+            const kept = (visit?.timed ?? []).filter((item) => item.station !== action.station);
+            if (!visit || kept.length === (visit.timed ?? []).length)
+                return fail("That timed test was not found.");
+            if (kept.length)
+                visit.timed = kept;
+            else
+                delete visit.timed;
+            return { ok: true };
+        }
+        case "timedDue": {
+            let count = 0;
+            for (const visit of state.visits) {
+                if (visit.cancelled || visit.expected || !visit.timed?.length)
+                    continue;
+                for (const entry of [...visit.timed]) {
+                    const early = action.visitId === visit.id && action.station === entry.station;
+                    if (entry.readyAt > now && !early)
+                        continue;
+                    bringBack(visit, entry, early ? now : entry.readyAt, now);
+                    count += 1;
+                }
+            }
+            return count ? { ok: true, count } : fail("No timed test is due yet.");
+        }
         case "requeue": {
             const visit = findVisit(action.visitId);
             const step = visit && currentStep(visit);
@@ -2219,6 +2309,7 @@ function minutesSince(timestamp, now) {
         return 0;
     return Math.max(0, Math.floor((now - timestamp) / 60000));
 }
+const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 const formatWait = (minutes) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`);
 /** How many patients will be called before this one at their current station. */
 function patientsAhead(state, visit) {
@@ -2278,7 +2369,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.4";
+const BOARD_VERSION = "2026-12-05.5";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3760,7 +3851,9 @@ function downloadQueueReport(xlsx, state, now) {
     const before = stationSeen[code];
     stationSeen[code] = new Set(waitingIds);
     const fresh = before ? waitingIds.filter((id) => !before.has(id)) : [];
-    if (fresh.length && toneOf(code) !== "off") playTone(toneOf(code));
+    // ⏱ A timed test that is due always rings, even with the sound off.
+    const timedFresh = fresh.some((id) => currentStep(state.visits.find((v) => v.id === id) ?? { steps: [] })?.timedDraw);
+    if (fresh.length && (toneOf(code) !== "off" || timedFresh)) playTone(toneOf(code) === "off" ? "ding" : toneOf(code));
     newPatientPopups(code, waitingIds, fresh);
   }
 
@@ -3779,10 +3872,13 @@ function downloadQueueReport(xlsx, state, now) {
     const waitingNow = new Set(waitingIds);
     // Called, sent elsewhere or cancelled: its card goes.
     popups = popups.filter((p) => p.code !== code || waitingNow.has(p.id));
-    if (popupOn(code)) {
+    const isTimed = (id) => Boolean(currentStep(state.visits.find((v) => v.id === id) ?? { steps: [] })?.timedDraw);
+    // ⏱ A timed test that is due always pops up, even with pop-ups off.
+    const shown = popupOn(code) ? fresh : fresh.filter(isTimed);
+    if (shown.length) {
       const at = Date.now();
-      for (const id of fresh) if (!popups.some((p) => p.id === id)) popups.unshift({ id, code, at });
-      if (fresh.length && document.hidden) blinkTitle(fresh.length);
+      for (const id of shown) if (!popups.some((p) => p.id === id)) popups.unshift({ id, code, at });
+      if (document.hidden) blinkTitle(shown.length);
     }
     renderPopups();
   }
@@ -3808,12 +3904,12 @@ function downloadQueueReport(xlsx, state, now) {
       const from = before ? `From ${esc(state.settings.stations.find((s) => s.code === before.station)?.name ?? before.station)}` : "From the front desk";
       const line = waitingFor(state, step.station);
       const place = line.findIndex((x) => x.id === v.id) + 1;
-      const kind = v.priority ? "prio" : v.kind === "H" ? "hmo" : "";
+      const kind = step.timedDraw ? "timed" : v.priority ? "prio" : v.kind === "H" ? "hmo" : "";
       const tags = [v.priority ? '<span class="tag prio">Priority lane</span>' : "", groupTag(v), v.newPatient ? '<span class="tag new">New patient</span>' : ""].filter(Boolean).join("");
       const left = Math.max(0, POPUP_MS - (now - p.at));
       return `<div class="np-card ${kind}" data-np="${v.id}" role="status">
         <button type="button" class="np-x" data-act="popupClose" data-id="${v.id}" aria-label="Close">✕</button>
-        <p class="np-h" title="${esc(station?.name ?? step.station)}">🔔 New patient · ${esc(step.station)}<small>${formatTime(p.at)}</small></p>
+        <p class="np-h" title="${esc(station?.name ?? step.station)}">${step.timedDraw ? `⏱ ${ordinal(step.timedDraw)} draw due` : "🔔 New patient"} · ${esc(step.station)}<small>${formatTime(p.at)}</small></p>
         <p class="np-num mono">${esc(ticketLabel(v, step.station))}</p>
         <p class="np-who">${esc(v.name || "No name yet")}${tags}</p>
         <p class="np-meta">${from}${place ? ` · ${place === 1 ? "next in line" : `${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"} in line`}` : ""}</p>
@@ -4457,7 +4553,7 @@ function downloadQueueReport(xlsx, state, now) {
         <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
-        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
+        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${(v.timed ?? []).map((t) => `<span class="tag timed" title="Timed test: back to ${esc(stationName(state, t.station))} at ${formatTime(t.readyAt)}">⏱ ${esc(t.station)} ${formatTime(t.readyAt)}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
         <td><div class="acts">${v.cancelled ? "" : [
           !v.verified ? `<button class="btn sm" data-act="verify" data-id="${v.id}">Verify</button>` : "",
           status === "missed" ? `<button class="btn sm outline" data-act="requeue" data-id="${v.id}">Return to line</button>` : "",
@@ -5472,6 +5568,59 @@ function downloadQueueReport(xlsx, state, now) {
   // The doctor's note to the Cashier being typed, per patient (kept while the station screen refreshes).
   const billingNote = {};
   document.addEventListener("input", (event) => { const id = event.target.dataset?.billNote; if (id) billingNote[id] = event.target.value; });
+  // ---------- ⏱ Fasting / timed tests (Laboratory): the patient comes back after a set time ----------
+  const TIMED_MINUTES = Array.from({ length: 36 }, (_, i) => (i + 1) * 5);
+  const minutesLabel = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
+  const timedChoice = {};
+  const isTimedStation = (station) => station?.service === "laboratory";
+  const timedOptions = (chosen, first) => `<option value="">${first}</option>${TIMED_MINUTES.map((m) => `<option value="${m}"${m === chosen ? " selected" : ""}>${minutesLabel(m)}</option>`).join("")}`;
+  const backAt = (m) => formatTime(Date.now() + m * 60000);
+  /** Now serving: complete this test and have the patient come back after the chosen time. */
+  function timedBlock(v, station) {
+    if (!isTimedStation(station)) return "";
+    const chosen = timedChoice[v.id] ?? 0;
+    const draw = v.steps.filter((st) => st.station === station.code && st.status === "done").length + 2;
+    return `<div class="send timed"><p>⏱ Fasting / timed test · back to ${esc(station.name)} after</p><div class="send-row"><select data-timed-pick="${v.id}" aria-label="Back to ${esc(station.name)} after">${timedOptions(chosen, "Choose the interval…")}</select><button type="button" class="send-go timed-go" data-act="timedSet" data-id="${v.id}" data-station="${esc(station.code)}"${chosen ? "" : " disabled"}>${chosen ? `⏱ Complete · back at ${backAt(chosen)}` : "⏱ Complete · back later"}</button></div><p class="t-note">For the ${ordinal(draw)} draw. Every 5 minutes, up to 3 hours. The patient may go to their next service meanwhile; when the time is up they join the ${esc(station.name)} line again, first, and this screen rings.</p></div>`;
+  }
+  /** Served here today: set a timed test after the service was completed. */
+  function timedServed(v, station) {
+    if (!isTimedStation(station)) return "";
+    const t = (v.timed ?? []).find((x) => x.station === station.code);
+    if (t) return `<span class="tmr" title="Timed test: back at ${formatTime(t.readyAt)}">⏱ ${formatTime(t.readyAt)}</span>`;
+    if (currentStep(v)?.station === station.code) return "";
+    const chosen = timedChoice[v.id] ?? 0;
+    return `<span class="timed-served"><select class="tsel" data-timed-pick="${v.id}" aria-label="Timed test: back to ${esc(station.name)} after">${timedOptions(chosen, "⏱ Back after…")}</select><button type="button" class="btn sm outline" data-act="timedSet" data-id="${v.id}" data-station="${esc(station.code)}"${chosen ? "" : " disabled"}>Set</button></span>`;
+  }
+  /** The patients coming back to this station for a timed test, soonest first. */
+  function timedPanel(station) {
+    if (!isTimedStation(station)) return "";
+    const now = Date.now();
+    const list = state.visits.filter((v) => !v.cancelled).flatMap((v) => (v.timed ?? []).filter((t) => t.station === station.code).map((t) => ({ v, t }))).sort((a, b) => a.t.readyAt - b.t.readyAt);
+    if (!list.length) return "";
+    return `<section class="panel timed-panel"><div class="panel-h"><div><h2>⏱ Timed tests · coming back</h2><p>Fasting / timed tests. When the time is up the patient joins the line below, first, and this screen rings.</p></div><span class="count">${list.length}</span></div>
+      <div class="panel-b"><ul class="wlist">${list.map(({ v, t }) => {
+        const left = Math.ceil((t.readyAt - now) / 60000);
+        const s = currentStep(v);
+        const at = s ? `${s.status === "called" ? "Being served at" : "Now at"} ${esc(stationName(state, s.station))}` : "Visit complete";
+        return `<li><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b> · ${ordinal(t.draw)} draw · after ${esc(minutesLabel(t.minutes))}, set ${formatTime(t.setAt)}</span><span class="facts">${at}</span></div><span class="tmr${left <= 0 ? " due" : ""}">${left > 0 ? `back in ${left} min · ${formatTime(t.readyAt)}` : "due now"}</span><button class="btn sm outline" data-act="timedNow" data-id="${v.id}" data-station="${esc(station.code)}" title="Put the patient back in the line now, first">⏩ Back to line now</button><button class="btn icon ghost" data-act="timedCancel" data-id="${v.id}" data-station="${esc(station.code)}" title="Cancel the timed test" aria-label="Cancel the timed test of ${esc(v.name)}">✕</button></li>`;
+      }).join("")}</ul></div></section>`;
+  }
+  const timedTag = (v) => { const st = currentStep(v); return st?.timedDraw ? ` <span class="tag timed">⏱ ${ordinal(st.timedDraw)} draw · due ${formatTime(st.queuedAt)}</span>` : ""; };
+  document.addEventListener("change", (event) => {
+    const id = event.target.dataset?.timedPick;
+    if (!id) return;
+    timedChoice[id] = Number(event.target.value) || 0;
+    const go = event.target.parentElement.querySelector("button");
+    if (!go) return;
+    go.disabled = !timedChoice[id];
+    if (go.classList.contains("timed-go")) go.textContent = timedChoice[id] ? `⏱ Complete · back at ${backAt(timedChoice[id])}` : "⏱ Complete · back later";
+  });
+  // A timed test whose time is up joins its line (any staff screen does it; the server checks the time).
+  setInterval(() => {
+    if (!state || view === "display" || view === "kiosk") return;
+    const now = Date.now();
+    if (state.visits.some((v) => !v.cancelled && (v.timed ?? []).some((t) => t.readyAt <= now))) void dispatch({ type: "timedDue" }, false);
+  }, 15000);
   /** "Complete and send to": a station is chosen in a list first, then sent with one button, so a tap cannot send by mistake. */
   const sendChoice = {};
   function sendMenu(v, list) {
@@ -5675,7 +5824,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <div class="col">
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(name)} · ${n}</h2><p>One line for ${members.map((st) => esc(st.name)).join(", ")}: priority lane first, then in the order they joined.</p></div></div>
-            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b> ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel(codes, members.map((st) => st.name).join(", "))}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map(({ v, code }) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span>${esc(v.name)} ${testTag(code)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -5753,6 +5902,7 @@ function downloadQueueReport(xlsx, state, now) {
                 ${station.service === "cashier" ? payNotes(state, v).map((n) => `<div class="paynote"><b>📝 Note from ${esc(n.station)}</b>${n.at ? ` <small>· ${formatTime(n.at)}</small>` : ""}<br>${esc(n.note)}</div>`).join("") : ""}
                 <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button>${consult ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
                 ${consult ? billingPanel(v, upcoming, cashier) : ""}
+                ${timedBlock(v, station)}
                 ${sendMenu(v, others)}</div>`;
             }).join(`<hr style="border:0;border-top:1px solid #4a3d27;margin:18px 0">`) : `<p style="color:#e8dec7;font-size:17px;margin:20px 0 0">No patient called yet.</p>`}
           </section>
@@ -5761,13 +5911,14 @@ function downloadQueueReport(xlsx, state, now) {
           ${serving.length && next ? `<p class="hint">${consult ? `Choose <b>Professional fee</b> or <b>No charge</b> first — calling the next patient completes ${esc(ticketLabel(serving[0], station.code))} with no charges recorded.` : `Calling the next patient marks ${esc(ticketLabel(serving[0], station.code))} as complete.`}</p>` : ""}
         </div>
         <div class="col">
+          ${timedPanel(station)}
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(station.name)}</h2><p>Priority lane patients are called first, then in arrival order.${reorder ? " Drag ⠿ to change who is called next." : ""}</p></div></div>
-            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
           <section class="panel"><div class="panel-h"><div><h2>Served here today</h2><p>Queue numbers stay here. 📢 Call again calls the patient back to ${esc(station.name)}; ↩ Back to line puts a patient called or completed by mistake back in the waiting line.</p></div><span class="count">${served.length}</span></div>
-            <div class="panel-b">${served.length ? `<ul class="wlist served">${served.map((v) => { const busy = currentStep(v)?.status === "called"; return `<li><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)} · done ${formatTime(lastDoneHere(v))} · ${whereNow(v)}</span></div>${servedFinish(v)}<button class="btn sm ghost" data-act="backToLine" data-station="${esc(station.code)}" data-id="${v.id}" title="Called or completed by mistake: back to the waiting line in their old place, not called" ${busy ? "disabled" : ""}>↩ Back to line</button><button class="btn sm outline" data-act="callBack" data-station="${esc(station.code)}" data-id="${v.id}" ${busy ? `disabled title="Being served at another station right now"` : ""}>📢 Call again</button></li>`; }).join("")}</ul>` : `<p class="empty">No one served here yet today.</p>`}</div>
+            <div class="panel-b">${served.length ? `<ul class="wlist served">${served.map((v) => { const busy = currentStep(v)?.status === "called"; return `<li><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)} · done ${formatTime(lastDoneHere(v))} · ${whereNow(v)}</span></div>${timedServed(v, station)}${servedFinish(v)}<button class="btn sm ghost" data-act="backToLine" data-station="${esc(station.code)}" data-id="${v.id}" title="Called or completed by mistake: back to the waiting line in their old place, not called" ${busy ? "disabled" : ""}>↩ Back to line</button><button class="btn sm outline" data-act="callBack" data-station="${esc(station.code)}" data-id="${v.id}" ${busy ? `disabled title="Being served at another station right now"` : ""}>📢 Call again</button></li>`; }).join("")}</ul>` : `<p class="empty">No one served here yet today.</p>`}</div>
           </section>
         </div>
       </div>`;
@@ -6729,6 +6880,15 @@ function downloadQueueReport(xlsx, state, now) {
       case "editRoute": openRouteEditor(id); break;
       case "closeRoute": routeEdit = null; renderRouteEditor(); break;
       case "closeRouteBg": if (event.target === el) { routeEdit = null; renderRouteEditor(); } break;
+      case "timedSet": {
+        const m = timedChoice[id];
+        if (!m) break;
+        const name = stationName(state, station);
+        dispatch({ type: "setTimed", visitId: id, station, minutes: m }, (r) => `⏱ Back to ${name} at ${backAt(m)}.${r.label ? ` Now: ${r.label}.` : ""}`).then((r) => { if (r.ok) delete timedChoice[id]; });
+        break;
+      }
+      case "timedNow": dispatch({ type: "timedDue", visitId: id, station }, `Back in the ${stationName(state, station)} line, first.`); break;
+      case "timedCancel": if (confirm("Cancel this timed test? The patient will not be brought back automatically.")) dispatch({ type: "cancelTimed", visitId: id, station }, "Timed test cancelled."); break;
       case "routeAdd": if (routeEdit) { routeEdit.codes.push(code); renderRouteEditor(); } break;
       case "routeDropDone": if (routeEdit) { routeEdit.dropDone.push(Number(index)); renderRouteEditor(); } break;
       case "routeKeepDone": if (routeEdit) { routeEdit.dropDone = routeEdit.dropDone.filter((i) => i !== Number(index)); renderRouteEditor(); } break;
