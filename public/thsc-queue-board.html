@@ -2369,7 +2369,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.5";
+const BOARD_VERSION = "2026-12-05.6";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3877,7 +3877,7 @@ function downloadQueueReport(xlsx, state, now) {
     const shown = popupOn(code) ? fresh : fresh.filter(isTimed);
     if (shown.length) {
       const at = Date.now();
-      for (const id of shown) if (!popups.some((p) => p.id === id)) popups.unshift({ id, code, at });
+      for (const id of shown) if (!popups.some((p) => p.id === id)) popups.unshift({ id, code, at, timed: isTimed(id) });
       if (document.hidden) blinkTitle(shown.length);
     }
     renderPopups();
@@ -3891,7 +3891,8 @@ function downloadQueueReport(xlsx, state, now) {
   function renderPopups() {
     let stack = $("#np-stack");
     const now = Date.now();
-    popups = popups.filter((p) => now - p.at < POPUP_MS && (view === "station"));
+    // ⏱ A due timed test stays until it is called or closed (OK / ✕).
+    popups = popups.filter((p) => (p.timed || now - p.at < POPUP_MS) && (view === "station"));
     if (!stack) { stack = document.createElement("div"); stack.id = "np-stack"; stack.className = "np-stack"; stack.setAttribute("aria-live", "polite"); document.body.appendChild(stack); }
     const shown = popups.slice(0, POPUP_SHOWN);
     // Cards already on screen stay as they are (no restart of the slide-in or the timer bar).
@@ -3914,14 +3915,14 @@ function downloadQueueReport(xlsx, state, now) {
         <p class="np-who">${esc(v.name || "No name yet")}${tags}</p>
         <p class="np-meta">${from}${place ? ` · ${place === 1 ? "next in line" : `${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"} in line`}` : ""}</p>
         <div class="np-btns"><button type="button" class="btn sm gold" data-act="popupCall" data-station="${esc(step.station)}" data-id="${v.id}">📢 Call now</button><button type="button" class="btn sm outline" data-act="popupClose" data-id="${v.id}">OK</button></div>
-        <span class="np-bar" style="animation-duration:${left}ms"></span>
+        ${p.timed ? "" : `<span class="np-bar" style="animation-duration:${left}ms"></span>`}
       </div>`;
     }).join("");
     const more = popups.length - shown.length;
     const key = shown.map((p) => p.id).join(",") + "|" + more;
     if (stack.dataset.key !== key) { stack.innerHTML = html + (more > 0 ? `<button type="button" class="np-more" data-act="popupClear">+${more} more new · Close all</button>` : ""); stack.dataset.key = key; }
     clearTimeout(popupTimer);
-    if (popups.length) popupTimer = setTimeout(renderPopups, 1000);
+    if (popups.some((p) => !p.timed)) popupTimer = setTimeout(renderPopups, 1000);
   }
   // Hovering a card keeps it: its time starts again when the pointer leaves.
   document.addEventListener("pointerover", (event) => { const card = event.target.closest?.(".np-card"); const p = card && popups.find((x) => x.id === card.dataset.np); if (p) p.at = Date.now() - 1000; });
