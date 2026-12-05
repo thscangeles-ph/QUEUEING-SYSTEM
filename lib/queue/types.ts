@@ -139,7 +139,11 @@ export type Visit = {
 export type Card = {
   number: number; issuedAt: number; calledAt: number | null; calls: number;
   counter?: number; missedAt?: number | null; givenAt?: number | null; visitId?: string; label?: string;
+  /** "H": an HMO laminated card (its own box, numbers and counters); missing means a Regular card. */
+  box?: CardBox;
 };
+/** Which box of laminated cards: R = Regular (Concierge), H = HMO. */
+export type CardBox = "R" | "H";
 
 export type Announcement = {
   id: string;
@@ -151,6 +155,8 @@ export type Announcement = {
   station: string;
   /** A laminated card call: the counter it goes to (e.g. Concierge 1). */
   counter?: string;
+  /** A laminated card call from the HMO box. */
+  box?: CardBox;
   /** A registration call for an HMO patient (sent to the HMO Desk). */
   hmo?: boolean;
   destination: string;
@@ -167,6 +173,11 @@ export type Settings = {
   cardLabel?: string;
   /** The names of the counters that call laminated cards (what the TV says), e.g. Concierge 1 and Concierge 2. */
   cardCounters?: string[];
+  /** HMO laminated cards: their own box (default 30 cards), counters and words on the TV. */
+  hmoCardsOn?: boolean;
+  hmoCardCount?: number;
+  hmoCardCounters?: string[];
+  hmoCardLabel?: string;
   ticker: string;
   /** The lobby TV's playlist while patients wait: YouTube videos, playlists and channels, and pictures, played in turn and repeated. */
   tvMedia?: TvMedia[];
@@ -278,6 +289,8 @@ export type QueueState = {
   reserved?: Reservation[];
   /** The next laminated card to call (1 … cardCount, then 1 again); starts at 1 every day. */
   nextCard?: number;
+  /** The next HMO laminated card to call (1 … hmoCardCount, then 1 again). */
+  nextHmoCard?: number;
 };
 
 export type VisitInput = {
@@ -305,13 +318,13 @@ export type VisitInput = {
 };
 
 export type QueueAction =
-  | { type: "issueCard"; card?: number }
-  | { type: "callCard"; counter?: number; card?: number }
-  | { type: "cardMissed"; card: number }
-  | { type: "cardToNumber"; card: number; priority?: boolean }
-  | { type: "removeCard"; card: number }
+  | { type: "issueCard"; card?: number; box?: CardBox }
+  | { type: "callCard"; counter?: number; card?: number; box?: CardBox }
+  | { type: "cardMissed"; card: number; box?: CardBox }
+  | { type: "cardToNumber"; card: number; priority?: boolean; box?: CardBox }
+  | { type: "removeCard"; card: number; box?: CardBox }
   /** Laminated cards start again at 01; the called and given cards are cleared (their queue numbers stay). */
-  | { type: "resetCards"; configPin?: string }
+  | { type: "resetCards"; configPin?: string; box?: CardBox }
   | { type: "reserveNumbers"; day: string; group: NumberGroup; from: number; to: number }
   | { type: "cancelReservation"; id: string }
   | { type: "arrivePreprinted"; group: NumberGroup; seq: number }
