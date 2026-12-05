@@ -384,6 +384,11 @@ tr.cancelled td { opacity: .55; }
 .desk-cards .dc-row b { text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
 .desk-cards .dc-chip { border: 1px solid #5c4b2d; background: #3a3022; color: #f4e8c7; border-radius: 8px; padding: 3px 8px; font: 800 14px ui-monospace, Consolas, monospace; cursor: pointer; }
 .desk-cards .dc-chip.missed { border-style: dashed; color: #f4c3cc; } .desk-cards .dc-chip small { font: 600 11px system-ui, sans-serif; color: #cbbd9d; margin-left: 4px; }
+.desk-cards .dc-pick { margin-top: 12px; } .desk-cards .dc-pick label { display: block; font-size: 12px; color: #cbbd9d; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+.desk-cards .send-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.desk-cards .send-row select { flex: 1 1 100%; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid #5c4b2d; background: #2b2118; color: #f4e8c7; padding: 0 10px; font: inherit; font-size: 14px; }
+.desk-cards .send-go { flex: 1 1 100%; border: 1px solid var(--gold-2); background: transparent; color: var(--gold-2); border-radius: 10px; min-height: 40px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.desk-cards .send-go:disabled { opacity: .4; cursor: default; border-color: #5c4b2d; color: #cbbd9d; }
 .desk-cards .dc-next { font: 800 14px ui-monospace, Consolas, monospace; color: #e8dec7; }
 /* Coming up: patients whose route reaches this station later, still at another station. */
 .wlist li.soon { background: #fbf8f1; border-style: dashed; flex-wrap: wrap; } .wlist li.soon .who { flex: 1; min-width: 160px; }
@@ -2263,7 +2268,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.2";
+const BOARD_VERSION = "2026-12-05.3";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5460,6 +5465,12 @@ function downloadQueueReport(xlsx, state, now) {
     return `<div class="send"><p>Complete and send to</p><div class="send-row"><select data-send-pick="${v.id}" aria-label="Complete and send ${esc(arrivalLabel(v))} to"><option value="">Choose where to send the patient…</option>${list.map((st) => `<option value="${esc(st.code)}"${st.code === chosen ? " selected" : ""}>${esc(st.code)} · ${esc(st.name)}</option>`).join("")}</select><button type="button" class="send-go" data-act="completeSend" data-id="${v.id}"${chosen ? "" : " disabled"}>${label(chosen)}</button></div></div>`;
   }
   document.addEventListener("change", (event) => {
+    if (!("deskCardPick" in (event.target.dataset ?? {}))) return;
+    deskCardPick = Number(event.target.value) || null;
+    const go = event.target.parentElement.querySelector(".send-go");
+    if (go) { go.disabled = !deskCardPick; go.textContent = deskCardPick ? `📢 Call again · ${pad2(deskCardPick)}` : "📢 Call again"; }
+  });
+  document.addEventListener("change", (event) => {
     const id = event.target.dataset?.sendPick;
     if (!id) return;
     sendChoice[id] = event.target.value;
@@ -5524,6 +5535,7 @@ function downloadQueueReport(xlsx, state, now) {
   const cardTag = (i) => `<span class="tag" style="${i === 1 ? "background:#e4edf8;color:#2d5d9a" : "background:#fde3e8;color:#8e2738"}">${esc(cardCounterNames(state.settings)[i] ?? "")}</span>`;
   /** Front desk › Regular: which Concierge counter this computer calls cards for (kept on this computer). */
   const DESK_CARD_KEY = "thsc-queue-desk-card-counter";
+  let deskCardPick = null;
   let deskCardCounter = (() => { try { return Number(localStorage.getItem(DESK_CARD_KEY)) === 1 ? 1 : 0; } catch { return 0; } })();
   /** Front desk › Regular: call the laminated cards and give Regular or Priority lane numbers without opening Stations. */
   function renderDeskCards() {
@@ -5551,7 +5563,11 @@ function downloadQueueReport(xlsx, state, now) {
         : `<p style="color:#e8dec7;font-size:15px;margin:12px 0 0">No card called yet at ${esc(names[i])}.</p>`}
       <button class="callnext" data-act="cardCall" data-counter="${i}"${mine ? ` title="Give ${esc(pad2(mine.number))} its queue number first, or mark it Did not come."` : ""}>🔔 Call next card · <span class="mono">${esc(pad2(start))}</span></button>
       <div class="dc-row"><b>Next</b><span class="dc-next">${nextCards.map(pad2).join(" · ")}</span></div>
-      ${others.length ? `<div class="dc-row"><b>Called, no number yet</b>${others.map((c) => `<button type="button" class="dc-chip${c.missedAt ? " missed" : ""}" data-act="cardAgain" data-card="${c.number}" data-counter="${i}" title="${c.missedAt ? "Did not come — " : ""}Call card ${esc(pad2(c.number))} again to ${esc(names[i])}">${esc(pad2(c.number))}${short(c)}</button>`).join("")}</div>` : ""}`;
+      ${others.length ? (() => {
+        // One list instead of a chip for every card, so many called cards do not fill the panel.
+        const picked = others.some((c) => c.number === deskCardPick) ? deskCardPick : null;
+        return `<div class="dc-pick"><label for="dc-pick-sel"><b>Called, no number yet · ${others.length}</b></label><div class="send-row"><select id="dc-pick-sel" data-desk-card-pick><option value="">Choose a card to call again…</option>${others.map((c) => `<option value="${c.number}"${c.number === picked ? " selected" : ""}>${esc(pad2(c.number))} · ${esc(names[c.counter] ?? "")} · ${c.missedAt ? `did not come ${formatTime(c.missedAt)}` : `called ${formatTime(c.calledAt)}`}</option>`).join("")}</select><button type="button" class="send-go" data-act="deskCardAgain" data-counter="${i}"${picked ? "" : " disabled"}>📢 Call again${picked ? ` · ${esc(pad2(picked))}` : ""}</button></div></div>`;
+      })() : ""}`;
   }
   /** One Concierge counter's screen: the card it called, Regular / Priority lane, the next cards and today's cards. */
   function renderCardCounter(box, i) {
@@ -7016,6 +7032,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cardVoiceTest": { const names = cardCounterNames(draft ?? state.settings); speak(announcementSpeech({ kind: "card", label: "Card 7", destination: names[Number(el.dataset.counter)] }, draft?.announceLanguage ?? state.settings.announceLanguage)); break; }
       case "cardCall": dispatch({ type: "callCard", counter: Number(el.dataset.counter) }, (r) => `${r.label} called to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]} — shown on the TV.`).then(warnIfSilent); break;
       case "cardAgain": dispatch({ type: "callCard", counter: Number(el.dataset.counter), card: Number(el.dataset.card) }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); break;
+      case "deskCardAgain": if (deskCardPick) { const card = deskCardPick; deskCardPick = null; dispatch({ type: "callCard", counter: Number(el.dataset.counter), card }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); } break;
       case "deskCardCounter": deskCardCounter = Number(el.dataset.counter) === 1 ? 1 : 0; try { localStorage.setItem(DESK_CARD_KEY, String(deskCardCounter)); } catch { /* not saved */ } renderDeskCards(); break;
       case "cardMissed": dispatch({ type: "cardMissed", card: Number(el.dataset.card) }, `Card ${el.dataset.card} marked did not come.`); break;
       case "cardGive": dispatch({ type: "cardToNumber", card: Number(el.dataset.card), priority: el.dataset.prio === "1" }, (r) => `Card ${pad2(r.card)} → queue number ${r.label}. It is in Waiting to register on the Front desk.`); break;
