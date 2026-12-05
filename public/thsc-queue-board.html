@@ -2466,7 +2466,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.11";
+const BOARD_VERSION = "2026-12-05.12";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3447,7 +3447,10 @@ function downloadQueueReport(xlsx, state, now) {
     return { key: code ?? "DESK", name: code ? stationName(state, code) : "Front desk", codes: [code ?? "DESK"] };
   }
   const scForMe = (m, place = scPlace()) => m.to === "ALL" || place.codes.includes(m.to);
-  const scUnread = (m, place = scPlace()) => scForMe(m, place) && m.from.place !== place.key && !m.readBy.includes(place.key);
+  /** This computer: its own messages are not "new" here, but the other computers of the same place (e.g. another front desk) are told. */
+  const SC_DEVICE = (() => { const fresh = Math.random().toString(36).slice(2, 14).padEnd(12, "0"); try { const saved = localStorage.getItem("thsc-sc-device"); if (saved && /^[a-z0-9]{8,32}$/.test(saved)) return saved; localStorage.setItem("thsc-sc-device", fresh); } catch {} return fresh; })();
+  const scMine = (m, place) => (m.from.device ? m.from.device === SC_DEVICE : m.from.place === place.key);
+  const scUnread = (m, place = scPlace()) => scForMe(m, place) && !scMine(m, place) && !m.readBy.includes(place.key);
   const scSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
   const scIcon = (type) => (type.startsWith("image/") ? "🖼" : type === "application/pdf" ? "📄" : /sheet|excel|csv/.test(type) ? "📊" : "📝");
   async function scRequest(method, body, query = "") {
@@ -3633,7 +3636,7 @@ function downloadQueueReport(xlsx, state, now) {
     scSending = true;
     const button = $("#sc-send");
     if (button) { button.disabled = true; button.textContent = scDraft.files.length ? "Sending the files…" : "Sending…"; }
-    const body = await scRequest("POST", { type: "send", to, toName, place: place.key, placeName: place.name, text: scDraft.text, ...(v ? { visitId: v.id, label: currentLabel(v), patient: v.name } : {}), files: scDraft.files.map(({ name, type, data }) => ({ name, type, data })) });
+    const body = await scRequest("POST", { type: "send", to, toName, place: place.key, placeName: place.name, device: SC_DEVICE, text: scDraft.text, ...(v ? { visitId: v.id, label: currentLabel(v), patient: v.name } : {}), files: scDraft.files.map(({ name, type, data }) => ({ name, type, data })) });
     scSending = false;
     if (button) { button.disabled = false; button.textContent = "✈️ Send"; }
     if (!body.ok) { if (error) error.textContent = body.error || "The message could not be sent."; return; }
