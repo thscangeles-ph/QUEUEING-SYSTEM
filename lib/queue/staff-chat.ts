@@ -10,7 +10,7 @@ export type StaffMessage = {
   id: string;
   at: number;
   /** Who sent it: the signed-in person, and the screen it was sent from. */
-  from: { name: string; username: string; place: string; placeName: string };
+  from: { name: string; username: string; place: string; placeName: string; device?: string };
   /** Where it goes: ALL, DESK or a station code, and what that place is called. */
   to: string;
   toName: string;
@@ -20,7 +20,7 @@ export type StaffMessage = {
   label?: string;
   patient?: string;
   files: ChatFile[];
-  /** The screens (places) that opened it. */
+  /** The screens (places) that opened it. The computer that sent it is never told about it (from.device). */
   readBy: string[];
 };
 type Store = { version: number; messages: StaffMessage[] };
@@ -70,7 +70,7 @@ export async function chatMessages(): Promise<{ version: number; messages: Staff
 }
 
 type NewFile = { name?: unknown; type?: unknown; data?: unknown };
-export type NewMessage = { to?: unknown; toName?: unknown; place?: unknown; placeName?: unknown; text?: unknown; visitId?: unknown; label?: unknown; patient?: unknown; files?: unknown };
+export type NewMessage = { to?: unknown; toName?: unknown; place?: unknown; placeName?: unknown; device?: unknown; text?: unknown; visitId?: unknown; label?: unknown; patient?: unknown; files?: unknown };
 
 /** Saves a new message and its files; returns an error to show, or the message. */
 export async function sendChat(input: NewMessage, sender: { name: string; username: string }): Promise<{ error: string } | { message: StaffMessage }> {
@@ -100,13 +100,14 @@ export async function sendChat(input: NewMessage, sender: { name: string; userna
   const message: StaffMessage = {
     id: randomBytes(8).toString("hex"),
     at: Date.now(),
-    from: { name: cleanLine(sender.name, 60) || "Staff", username: cleanLine(sender.username, 30), place, placeName: cleanLine(input.placeName, 60) || place },
+    from: { name: cleanLine(sender.name, 60) || "Staff", username: cleanLine(sender.username, 30), place, placeName: cleanLine(input.placeName, 60) || place, ...(/^[a-z0-9]{8,32}$/.test(String(input.device ?? "")) ? { device: String(input.device) } : {}) },
     to,
     toName: cleanLine(input.toName, 60) || (to === "ALL" ? "Everyone" : to),
     text,
     ...(cleanLine(input.visitId, 40) ? { visitId: cleanLine(input.visitId, 40), label: cleanLine(input.label, 30), patient: cleanLine(input.patient, 80) } : {}),
     files: ready.map((item) => item.file),
-    readBy: [place],
+    // Not read yet anywhere: the other computers of the sender's own place (another front desk) are told too.
+    readBy: input.device ? [] : [place],
   };
   const old = await change((store) => {
     store.messages.push(message);
