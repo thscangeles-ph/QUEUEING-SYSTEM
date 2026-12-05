@@ -316,6 +316,7 @@ tr.cancelled td { opacity: .55; }
 @media (max-width: 900px) { .pp-grid { grid-template-columns: 1fr; } }
 .modal-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(31,26,18,.55); display: grid; place-items: start center; padding: 40px 16px; overflow-y: auto; z-index: 40; }
 .modal { width: min(1000px, 100%); }
+.det-edit { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--gold); cursor: pointer; white-space: nowrap; } .det-edit:hover { text-decoration: underline; }
 .set-table { width: 100%; min-width: 820px; }
 .set-table td { padding: 6px 6px; border-top: 1px solid var(--line-soft); }
 .set-table th { background: none; padding: 4px 6px; }
@@ -1928,6 +1929,17 @@ function run(state, action, now) {
                 visit.priority = Boolean(action.priority);
             if (action.newPatient !== undefined)
                 visit.newPatient = Boolean(action.newPatient);
+            if (action.birthDate !== undefined) {
+                const birthDate = birthDateOf(action.birthDate, state.day);
+                if (birthDate === null)
+                    return fail("Check the birthday: choose a real date that is not in the future.");
+                visit.birthDate = birthDate;
+                // The age comes from the birthday; without one, the age staff typed (if any).
+                const typedAge = Math.round(Number(action.age));
+                visit.age = birthDate ? ageOn(birthDate, state.day) : action.age !== null && action.age !== undefined && String(action.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
+            }
+            if (action.requestingPhysician !== undefined)
+                visit.requestingPhysician = clean(action.requestingPhysician, 80);
             return { ok: true };
         }
         case "markMessaged": {
@@ -2409,7 +2421,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.7";
+const BOARD_VERSION = "2026-12-05.8";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4156,7 +4168,7 @@ function downloadQueueReport(xlsx, state, now) {
           <p class="foot-note">Names and mobile numbers appear only on the front desk and station screens. The TV shows queue numbers only.</p>
         </section>
       </div>
-      <div id="route-editor"></div>`;
+      <div id="route-editor"></div><div id="details-editor"></div>`;
     $("#reg-name").value = form.name; $("#reg-mobile").value = form.mobile; $("#reg-notes").value = form.notes;
     $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear; $("#reg-age").value = form.age; $("#reg-physician").value = form.physician;
     // Birthday: once day, month and year are all chosen, the age is worked out (and checked) from it.
@@ -4591,7 +4603,7 @@ function downloadQueueReport(xlsx, state, now) {
       const live = status === "waiting" || status === "called";
       return `<tr class="${v.cancelled ? "cancelled" : ""}">
         <td><span class="q mono${v.priority ? " prio" : ""}"${v.priority ? ` title="Priority lane"` : ""}>${esc(currentLabel(v))}</span><small>${v.expected ? `Pre-registered${v.appointment ? ` · 🕘 ${esc(v.appointment)}` : ""}` : `Arrived ${formatTime(v.createdAt)}`}</small></td>
-        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
+        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday or requesting physician">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
         <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${(v.timed ?? []).map((t) => `<span class="tag timed" title="Timed test: back to ${esc(stationName(state, t.station))} at ${formatTime(t.readyAt)}">⏱ ${esc(t.station)} ${formatTime(t.readyAt)}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
@@ -5437,6 +5449,54 @@ function downloadQueueReport(xlsx, state, now) {
         <div class="set-foot">${reopen ? `<span></span><button class="btn" data-act="routeSave" ${routeEdit.codes.length ? "" : "disabled"}>＋ Add to the visit</button>` : `<button class="btn danger" data-act="routeClear" ${routeEdit.codes.length ? "" : "disabled"}>Delete remaining route</button><button class="btn" data-act="routeSave">Save route</button>`}</div>
       </div></section></div>`;
   }
+
+  // ---- ✎ Edit details: fix a name, birthday or requesting physician typed wrong at registration ----
+  // The queue number, the line and the route stay as they are; every screen shows the new details.
+  let detailsEditId = null;
+  function openDetailsEditor(id) {
+    const box = $("#details-editor");
+    const v = state.visits.find((x) => x.id === id && !x.cancelled);
+    if (!box || !v) return;
+    detailsEditId = id;
+    const [by, bm, bd] = (v.birthDate || "").split("-").map(Number);
+    const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const physicians = [...new Set(state.visits.map((x) => x.requestingPhysician).filter(Boolean))].sort();
+    box.innerHTML = `<div class="modal-bg" data-act="closeDetailsBg"><section class="panel modal" style="width:min(520px,100%)" role="dialog" aria-label="Edit patient details">
+      <div class="panel-h"><div><h2>✎ Edit details · <span class="mono">${esc(currentLabel(v))}</span></h2><p>Fix a name, birthday or physician typed wrong. The queue number and the patient's place in line stay the same.</p></div></div>
+      <form class="panel-b" id="details-form" style="display:grid;gap:12px">
+        <label class="field">Patient name<input type="text" id="det-name" maxlength="80" value="${esc(v.name)}" autocomplete="off" required></label>
+        <div class="field bday-field">Birthday<em>Optional — the age is filled in from it</em><div class="bday-row">
+          <select id="det-bday-day" aria-label="Day of birth"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${bd === i + 1 ? " selected" : ""}>${i + 1}</option>`).join("")}</select>
+          <select id="det-bday-month" aria-label="Month of birth"><option value="">Month</option>${months.map((m, i) => `<option value="${i + 1}"${bm === i + 1 ? " selected" : ""}>${m}</option>`).join("")}</select>
+          <input type="number" id="det-bday-year" inputmode="numeric" min="1900" max="${state.day.slice(0, 4)}" placeholder="Year" aria-label="Year of birth" value="${by || ""}">
+          <label class="age-box">Age<input type="number" id="det-age" inputmode="numeric" min="0" max="130" placeholder="—" aria-label="Age" value="${v.age ?? ""}"${v.birthDate ? " readonly" : ""}></label>
+        </div></div>
+        <label class="field">Requesting physician<em>Optional</em><input type="text" id="det-physician" list="det-physician-list" maxlength="80" value="${esc(v.requestingPhysician || "")}" placeholder="e.g. Dr. Santos" autocomplete="off"><datalist id="det-physician-list">${physicians.map((d) => `<option value="${esc(d)}">`).join("")}</datalist></label>
+        <p class="yt-hint err" id="det-error" role="alert"></p>
+        <div class="set-foot"><button type="button" class="btn ghost" data-act="closeDetails">Cancel</button><button class="btn" type="submit">💾 Save details</button></div>
+      </form></section></div>`;
+    const birth = () => {
+      const d = $("#det-bday-day").value, m = $("#det-bday-month").value, y = $("#det-bday-year").value.trim();
+      return d && m && /^\d{4}$/.test(y) ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
+    };
+    // With a full birthday the age is worked out from it; without one, staff can type the age.
+    const showAge = () => { const b = birth(); const age = $("#det-age"); age.readOnly = Boolean(b); if (b) age.value = b <= state.day ? ageOn(b, state.day) : ""; };
+    ["#det-bday-day", "#det-bday-month", "#det-bday-year"].forEach((sel) => $(sel).addEventListener("input", showAge));
+    $("#det-name").focus();
+    $("#details-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const error = $("#det-error");
+      const name = $("#det-name").value.trim();
+      if (!name) { error.textContent = "Enter the patient's name."; return; }
+      const partly = [$("#det-bday-day").value, $("#det-bday-month").value, $("#det-bday-year").value.trim()].filter(Boolean).length;
+      if (partly && !birth()) { error.textContent = "Choose the day, month and year of the birthday, or clear all three."; return; }
+      const ageText = $("#det-age").value.trim();
+      const r = await dispatch({ type: "updateVisit", visitId: id, name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: $("#det-physician").value.trim() }, `Details of ${currentLabel(v)} saved.`);
+      if (!r.ok) { error.textContent = r.error; return; }
+      closeDetailsEditor();
+    });
+  }
+  function closeDetailsEditor() { detailsEditId = null; const box = $("#details-editor"); if (box) box.innerHTML = ""; }
 
   function showVoiceHint() {
     const hint = $("#voice-hint");
@@ -6955,6 +7015,9 @@ function downloadQueueReport(xlsx, state, now) {
       case "editRoute": openRouteEditor(id); break;
       case "closeRoute": routeEdit = null; renderRouteEditor(); break;
       case "closeRouteBg": if (event.target === el) { routeEdit = null; renderRouteEditor(); } break;
+      case "editDetails": openDetailsEditor(id); break;
+      case "closeDetails": closeDetailsEditor(); break;
+      case "closeDetailsBg": if (event.target === el) closeDetailsEditor(); break;
       case "timedSet": {
         const m = timedChoice[id];
         if (!m) break;

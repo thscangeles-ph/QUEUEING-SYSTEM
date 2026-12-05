@@ -1008,6 +1008,15 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       if (action.notes !== undefined) visit.notes = clean(action.notes, 200);
       if (action.priority !== undefined) visit.priority = Boolean(action.priority);
       if (action.newPatient !== undefined) visit.newPatient = Boolean(action.newPatient);
+      if (action.birthDate !== undefined) {
+        const birthDate = birthDateOf(action.birthDate, state.day);
+        if (birthDate === null) return fail("Check the birthday: choose a real date that is not in the future.");
+        visit.birthDate = birthDate;
+        // The age comes from the birthday; without one, the age staff typed (if any).
+        const typedAge = Math.round(Number(action.age));
+        visit.age = birthDate ? ageOn(birthDate, state.day) : action.age !== null && action.age !== undefined && String(action.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
+      }
+      if (action.requestingPhysician !== undefined) visit.requestingPhysician = clean(action.requestingPhysician, 80);
       return { ok: true };
     }
     case "markMessaged": {

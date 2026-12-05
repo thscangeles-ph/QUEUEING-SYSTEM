@@ -349,7 +349,8 @@ export type QueueAction =
   /** A patient takes a queue number with the QR code, giving their name and the purpose(s) of the visit. */
   | { type: "qrArrive"; name?: string; mobile?: string; purposes?: string[]; priority?: boolean }
   | { type: "verify"; visitId: string }
-  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean }
+  /** Fix a patient's details after registration (name, cellphone, birthday or age, requesting physician …). */
+  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string }
   | { type: "markMessaged"; visitId: string }
   /** Records an SMS sent (or not sent, with why) to a patient by the clinic server. */
   | { type: "smsResult"; visitId: string; kind: "assigned" | "issued" | "next" | "turn" | "vitals" | "thanks"; station?: string; ok: boolean; error?: string }
