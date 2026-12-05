@@ -28,7 +28,7 @@ export type Station = {
   vitals?: boolean;
   /** The procedures the front desk can tag for this station (e.g. X-ray: Chest PA …); the station sees them. */
   procedures?: string[];
-  /** 💳 Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia echo, Pedia consult, Fetal echo). */
+  /** 💳 Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult). */
   charges?: string[];
 };
 
