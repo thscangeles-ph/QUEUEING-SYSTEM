@@ -1591,6 +1591,7 @@ function sanitizeSettings(input) {
             ...(clean(raw.group, 40) ? { group: clean(raw.group, 40) } : {}),
             ...(typeof raw.vitals === "boolean" ? { vitals: raw.vitals } : {}),
             ...(Array.isArray(raw.procedures) ? { procedures: cleanProcedures(raw.procedures, 40) } : {}),
+            ...(Array.isArray(raw.charges) ? { charges: cleanProcedures(raw.charges, 20) } : {}),
         });
     }
     if (!stations.length)
@@ -2095,7 +2096,7 @@ function run(state, action, now) {
                 if (visit.steps.length >= MAX_STEPS)
                     return fail(`A visit can have at most ${MAX_STEPS} services.`);
             }
-            const billing = cleanBilling(action.billing);
+            const billing = cleanBilling(action.billing, chargesOf(findStation(state, currentStep(visit).station)));
             if (billing)
                 currentStep(visit).billing = billing;
             finishStep(visit, now, action.sendTo);
@@ -2320,10 +2321,13 @@ function run(state, action, now) {
 /** Removes names, mobile numbers and notes so the TV board and patient phones never receive them. */
 /** Items a doctor can mark for payment at the cashier, besides the professional fee. */
 const BILLING_ITEMS = ["Admin fee", "Clearance", "Medical certificate", "Additional procedure"];
-function cleanBilling(input) {
+/** 💳 The charges a station ticks before the Cashier, until the clinic changes them in System configuration → Stations. */
+const DEFAULT_CHARGES = { PE: ["Pedia echo", "Pedia consult", "Fetal echo"] };
+const chargesOf = (station) => (station ? station.charges ?? DEFAULT_CHARGES[station.code] ?? [] : []);
+function cleanBilling(input, charges = []) {
     if (!input || (input.fee !== "pf" && input.fee !== "none"))
         return null;
-    const items = Array.isArray(input.items) ? input.items.map((item) => clean(item, 40)).filter((item) => BILLING_ITEMS.includes(item)) : [];
+    const items = Array.isArray(input.items) ? input.items.map((item) => clean(item, 60)).filter((item) => BILLING_ITEMS.includes(item) || charges.includes(item)) : [];
     const note = clean(input.note, 300);
     return { fee: input.fee, items: [...new Set(items)], ...(note ? { note } : {}) };
 }
@@ -2466,7 +2470,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.12";
+const BOARD_VERSION = "2026-12-05.13";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5132,7 +5136,7 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${isAdmin() ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
       <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div></div>
         <div class="panel-b">
-          <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th></th></tr></thead><tbody>
+          <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia echo, Pedia consult, Fetal echo)">💳 Charges</th><th></th></tr></thead><tbody>
           ${draft.stations.map((s, i) => `<tr>
             <td><input type="text" class="mono" style="width:76px;font-weight:700" maxlength="4" value="${esc(s.code)}" data-set="code" data-index="${i}" aria-label="Station code"></td>
             <td><input type="text" value="${esc(s.name)}" data-set="name" data-index="${i}" aria-label="Station name"></td>
@@ -5142,8 +5146,9 @@ function downloadQueueReport(xlsx, state, now) {
             <td style="text-align:center"><input type="checkbox" ${vitalsFirst(s) ? "checked" : ""} data-set="vitals" data-index="${i}" aria-label="Vital signs first"></td>
             <td style="text-align:center"><input type="checkbox" ${s.active ? "checked" : ""} data-set="active" data-index="${i}" aria-label="Active"></td>
             <td><button type="button" class="btn sm outline" data-act="procEdit" data-index="${i}" title="Procedures the front desk can tag for ${esc(s.name)}">📋 ${(s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).length || "Add"}</button></td>
+            <td><button type="button" class="btn sm outline" data-act="chargeEdit" data-index="${i}" title="Charges ${esc(s.name)} ticks before sending the patient to the Cashier">💳 ${chargesOf(s).length || "Add"}</button></td>
             <td style="text-align:right"><button class="btn icon ghost" ${inUse(s.code) ? "disabled title=\"Patients are still queued here — set it inactive instead\"" : "title=\"Remove station\""} data-act="removeStation" data-index="${i}" aria-label="Remove station">✕</button></td>
-          </tr><tr class="proc-row hidden" data-proc-row="${i}"><td colspan="9"><label class="field" style="margin:0">Procedures for ${esc(s.name || s.code)}<em>One per line. At registration, choosing ${esc(s.name || s.code)} shows these to tag (with ＋ Other…), and the station sees them. Leave empty for none.</em><textarea data-procs="${i}" rows="6" style="width:100%">${esc((s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).join("\n"))}</textarea></label></td></tr>`).join("")}
+          </tr><tr class="proc-row hidden" data-proc-row="${i}"><td colspan="10"><label class="field" style="margin:0">Procedures for ${esc(s.name || s.code)}<em>One per line. At registration, choosing ${esc(s.name || s.code)} shows these to tag (with ＋ Other…), and the station sees them. Leave empty for none.</em><textarea data-procs="${i}" rows="6" style="width:100%">${esc((s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).join("\n"))}</textarea></label></td></tr><tr class="proc-row hidden" data-charge-row="${i}"><td colspan="10"><label class="field" style="margin:0">💳 Charges for ${esc(s.name || s.code)}<em>One per line, e.g. Pedia echo, Pedia consult, Fetal echo. Before the patient leaves ${esc(s.name || s.code)}, the staff tick what was done and send the patient to the Cashier, who sees them under "To pay". Leave empty for none (the station just completes the visit).</em><textarea data-charges="${i}" rows="4" style="width:100%">${esc(chargesOf(s).join("\n"))}</textarea></label></td></tr>`).join("")}
           </tbody></table></div>
           <datalist id="station-groups">${[...new Set(["Procedures", ...draft.stations.map((s) => s.group).filter(Boolean)])].map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
           <p style="margin:8px 0 0;font-size:12px;color:var(--muted)"><b>🩺 Vitals first:</b> patients waiting for this station are called for vital signs first and appear on the front desk's Nursing station card (ticked for the clinics; tick 2D Echo 1 and 2D Echo 2 too if their patients need vital signs before going in).</p>
@@ -5313,6 +5318,7 @@ function downloadQueueReport(xlsx, state, now) {
     }));
     box.querySelectorAll("[data-cardname]").forEach((input) => input.addEventListener("input", () => { draft[input.dataset.box === "H" ? "hmoCardCounters" : "cardCounters"][Number(input.dataset.cardname)] = input.value; refreshDirty(); }));
     box.querySelectorAll("[data-procs]").forEach((input) => input.addEventListener("input", () => { draft.stations[Number(input.dataset.procs)].procedures = input.value.split("\n").map((line) => line.trim()).filter(Boolean); refreshDirty(); }));
+    box.querySelectorAll("[data-charges]").forEach((input) => input.addEventListener("input", () => { draft.stations[Number(input.dataset.charges)].charges = input.value.split("\n").map((line) => line.trim()).filter(Boolean); refreshDirty(); }));
     box.querySelectorAll("[data-layout]").forEach((input) => input.addEventListener(input.type === "range" ? "input" : "change", () => {
       const key = input.dataset.layout;
       const value = input.type === "checkbox" ? input.checked : input.type === "range" || key === "maxNumbers" || key === "callHold" || key === "servingHold" ? Number(input.value) : input.value;
@@ -6096,6 +6102,20 @@ function downloadQueueReport(xlsx, state, now) {
     </div>`;
   }
 
+  /** 💳 A station with charges (e.g. Pedia Echo: Pedia echo, Pedia consult, Fetal echo): tick what to pay, then send to the Cashier. */
+  function chargesPanel(v, cashier, charges) {
+    const items = (billingDraft[v.id] ?? []).filter((item) => charges.includes(item));
+    return `<div class="bill">
+      <p class="k2">💳 Charges to pay at the Cashier <small style="text-transform:none;letter-spacing:0;font-weight:500">· tick all that were done</small></p>
+      <div class="bill-items">${charges.map((item) => `<button type="button" class="${items.includes(item) ? "on" : ""}" aria-pressed="${items.includes(item)}" data-act="billItem" data-id="${v.id}" data-item="${esc(item)}">${items.includes(item) ? "☑" : "☐"} ${esc(item)}</button>`).join("")}</div>
+      <label class="bill-note"><span>📝 Note to the Cashier <small>· optional, e.g. a discount</small></span><textarea rows="2" maxlength="300" data-bill-note="${v.id}" placeholder="e.g. Senior citizen: 20% discount">${esc(billingNote[v.id] ?? "")}</textarea></label>
+      <div class="btns" style="margin-top:8px">
+        <button class="btn gold" data-act="billSend" data-id="${v.id}" ${items.length && cashier ? "" : "disabled"}>💳 Send to Cashier${items.length ? ` · ${items.map(esc).join(" + ")}` : ""}</button>
+      </div>
+      ${!cashier ? `<p class="meta" style="color:#f4c3cc">Add a Cashier station in Settings to send patients for payment.</p>` : items.length ? "" : `<p class="meta" style="color:#f0c864">Tick at least one charge before sending the patient to the Cashier.</p>`}
+    </div>`;
+  }
+
   // Whether the list of all stations is open (⇄ Change station); it closes when a station is chosen.
   let stationPicker = false;
   /**
@@ -6328,6 +6348,8 @@ function downloadQueueReport(xlsx, state, now) {
     const others = stations.filter((s) => s.code !== station.code);
     // Only the clinics (consultation) choose the charges for the cashier (professional fee, admin fee …).
     const consult = station.service === "consultation";
+    // 💳 A station with charges (e.g. Pedia Echo) ticks them before sending the patient to the Cashier.
+    const charges = !consult && station.service !== "cashier" ? chargesOf(station) : [];
     // Clinics (and other stations with Vitals first, e.g. 2D Echo) call each waiting patient for vital signs first, then call them in.
     const vitals = vitalsFirst(station);
     const nextVitals = vitals ? waiting.find((v) => !currentStep(v).vitalsCalledAt && !currentStep(v).vitalsDoneAt) : null;
@@ -6359,15 +6381,15 @@ function downloadQueueReport(xlsx, state, now) {
                 <p class="meta">Called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${step.calls > 1 ? ` · called ${step.calls}×` : ""}${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 ${station.service === "cashier" && payItems(state, v).length ? `<div class="topay">💳 <b>To pay:</b> ${payItems(state, v).map(esc).join(" · ")}</div>` : ""}
                 ${station.service === "cashier" ? payNotes(state, v).map((n) => `<div class="paynote"><b>📝 Note from ${esc(n.station)}</b>${n.at ? ` <small>· ${formatTime(n.at)}</small>` : ""}<br>${esc(n.note)}</div>`).join("") : ""}
-                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button>${consult ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
-                ${consult ? billingPanel(v, upcoming, cashier) : ""}
+                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button>${consult || charges.length ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
+                ${consult ? billingPanel(v, upcoming, cashier) : ""}${charges.length ? chargesPanel(v, cashier, charges) : ""}
                 ${timedBlock(v, station)}
                 ${sendMenu(v, others)}</div>`;
             }).join(`<hr style="border:0;border-top:1px solid #4a3d27;margin:18px 0">`) : `<p style="color:#e8dec7;font-size:17px;margin:20px 0 0">No patient called yet.</p>`}
           </section>
           <button class="callnext" data-act="callNext" data-station="${esc(station.code)}" ${next ? "" : "disabled"}>🔔 ${next ? `Call next · <span class="mono">${esc(ticketLabel(next, station.code))}</span>` : "No one waiting"}</button>
           ${vitals ? `<button class="callnext vitals" data-act="callVitals" data-station="${esc(station.code)}" ${nextVitals ? "" : "disabled"}>🩺 ${nextVitals ? `Call next for vital signs · <span class="mono">${esc(ticketLabel(nextVitals, station.code))}</span>` : "Everyone waiting was called for vital signs"}</button>` : ""}
-          ${serving.length && next ? `<p class="hint">${consult ? `Choose <b>Professional fee</b> or <b>No charge</b> first — calling the next patient completes ${esc(ticketLabel(serving[0], station.code))} with no charges recorded.` : `Calling the next patient marks ${esc(ticketLabel(serving[0], station.code))} as complete.`}</p>` : ""}
+          ${serving.length && next ? `<p class="hint">${charges.length ? `Tick the charges and send to the Cashier first — calling the next patient completes ${esc(ticketLabel(serving[0], station.code))} with no charges recorded.` : consult ? `Choose <b>Professional fee</b> or <b>No charge</b> first — calling the next patient completes ${esc(ticketLabel(serving[0], station.code))} with no charges recorded.` : `Calling the next patient marks ${esc(ticketLabel(serving[0], station.code))} as complete.`}</p>` : ""}
         </div>
         <div class="col">
           ${timedPanel(station)}
@@ -7425,6 +7447,18 @@ function downloadQueueReport(xlsx, state, now) {
           .then((r) => { if (r.ok) { delete billingDraft[id]; delete billingNote[id]; warnIfNoteLost(id, toCashier ? note : ""); if (view === "station") updateStation(); } });
         break;
       }
+      case "billSend": {
+        const v = state.visits.find((x) => x.id === id);
+        const charges = v && currentStep(v) ? chargesOf(findStation(state, currentStep(v).station)) : [];
+        const items = (billingDraft[id] ?? []).filter((item) => charges.includes(item));
+        const cashier = state.settings.stations.find((s) => s.active && s.service === "cashier");
+        if (!items.length) { toast("Tick at least one charge first.", true); break; }
+        if (!cashier) { toast("Add a Cashier station in Settings first.", true); break; }
+        const note = (billingNote[id] ?? "").trim();
+        void dispatch({ type: "complete", visitId: id, billing: { fee: "none", items, note }, sendTo: cashier.code }, `Sent to the Cashier to pay: ${items.join(", ")}.`)
+          .then((r) => { if (r.ok) { delete billingDraft[id]; delete billingNote[id]; warnIfNoteLost(id, note); if (view === "station") updateStation(); } });
+        break;
+      }
       case "verify": dispatch({ type: "verify", visitId: id }, "Check-in verified."); break;
       case "downloadTvFile": downloadTvFile(el.dataset.url, el.dataset.conn, el.dataset.tv); break;
       case "copyText": { const text = el.dataset.text; navigator.clipboard?.writeText(text).then(() => toast("Copied."), () => window.prompt("Copy this address:", text)) ?? window.prompt("Copy this address:", text); break; }
@@ -7715,6 +7749,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cardMissed": { const box = cardBoxOf(el.dataset.box); dispatch({ type: "cardMissed", card: Number(el.dataset.card), box }, `${cardCallLabel(pad2(Number(el.dataset.card)), box)} marked did not come.`); break; }
       case "cardGive": { const box = cardBoxOf(el.dataset.box); dispatch({ type: "cardToNumber", card: Number(el.dataset.card), priority: el.dataset.prio === "1", box }, (r) => `${cardCallLabel(pad2(r.card), box)} → queue number ${r.label}. It is in Waiting to register on the Front desk${box === "H" ? " (HMO)" : ""}.`); break; }
       case "procEdit": document.querySelector(`[data-proc-row="${index}"]`)?.classList.toggle("hidden"); break;
+      case "chargeEdit": document.querySelector(`[data-charge-row="${index}"]`)?.classList.toggle("hidden"); break;
       case "procToggle": {
         const list = form.procedures[code] ?? [];
         const p = el.dataset.proc;
@@ -7790,7 +7825,7 @@ function downloadQueueReport(xlsx, state, now) {
         const from = v && currentStep(v) ? findStation(state, currentStep(v).station) : null;
         const items = billingDraft[id] ?? [];
         const note = (billingNote[id] ?? "").trim();
-        const billing = from?.service === "consultation" && (items.length || note) ? { fee: "none", items, note } : undefined;
+        const billing = (from?.service === "consultation" || chargesOf(from).length) && (items.length || note) ? { fee: "none", items, note } : undefined;
         dispatch({ type: "complete", visitId: id, sendTo: sendTo || undefined, ...(billing ? { billing } : {}) })
           .then((r) => { if (r.ok && billing) { delete billingDraft[id]; delete billingNote[id]; warnIfNoteLost(id, note); } });
         break;
