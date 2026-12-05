@@ -1289,7 +1289,7 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
 export const BILLING_ITEMS = ["Admin fee", "Clearance", "Medical certificate", "Additional procedure"];
 
 /** 💳 The charges a station ticks before the Cashier, until the clinic changes them in System configuration → Stations. */
-export const DEFAULT_CHARGES: Record<string, string[]> = { PE: ["Pedia echo", "Pedia consult", "Fetal echo"] };
+export const DEFAULT_CHARGES: Record<string, string[]> = { PE: ["Pedia 2D echo", "Pedia cardio consult", "Fetal echo", "Consult"] };
 export const chargesOf = (station: Station | undefined): string[] => (station ? station.charges ?? DEFAULT_CHARGES[station.code] ?? [] : []);
 
 function cleanBilling(input: Billing | undefined, charges: string[] = []): Billing | null {

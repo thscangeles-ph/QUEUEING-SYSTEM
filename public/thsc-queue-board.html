@@ -2322,7 +2322,7 @@ function run(state, action, now) {
 /** Items a doctor can mark for payment at the cashier, besides the professional fee. */
 const BILLING_ITEMS = ["Admin fee", "Clearance", "Medical certificate", "Additional procedure"];
 /** 💳 The charges a station ticks before the Cashier, until the clinic changes them in System configuration → Stations. */
-const DEFAULT_CHARGES = { PE: ["Pedia echo", "Pedia consult", "Fetal echo"] };
+const DEFAULT_CHARGES = { PE: ["Pedia 2D echo", "Pedia cardio consult", "Fetal echo", "Consult"] };
 const chargesOf = (station) => (station ? station.charges ?? DEFAULT_CHARGES[station.code] ?? [] : []);
 function cleanBilling(input, charges = []) {
     if (!input || (input.fee !== "pf" && input.fee !== "none"))
@@ -2470,7 +2470,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.13";
+const BOARD_VERSION = "2026-12-05.14";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5136,7 +5136,7 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${isAdmin() ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
       <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div></div>
         <div class="panel-b">
-          <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia echo, Pedia consult, Fetal echo)">💳 Charges</th><th></th></tr></thead><tbody>
+          <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult)">💳 Charges</th><th></th></tr></thead><tbody>
           ${draft.stations.map((s, i) => `<tr>
             <td><input type="text" class="mono" style="width:76px;font-weight:700" maxlength="4" value="${esc(s.code)}" data-set="code" data-index="${i}" aria-label="Station code"></td>
             <td><input type="text" value="${esc(s.name)}" data-set="name" data-index="${i}" aria-label="Station name"></td>
@@ -5148,7 +5148,7 @@ function downloadQueueReport(xlsx, state, now) {
             <td><button type="button" class="btn sm outline" data-act="procEdit" data-index="${i}" title="Procedures the front desk can tag for ${esc(s.name)}">📋 ${(s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).length || "Add"}</button></td>
             <td><button type="button" class="btn sm outline" data-act="chargeEdit" data-index="${i}" title="Charges ${esc(s.name)} ticks before sending the patient to the Cashier">💳 ${chargesOf(s).length || "Add"}</button></td>
             <td style="text-align:right"><button class="btn icon ghost" ${inUse(s.code) ? "disabled title=\"Patients are still queued here — set it inactive instead\"" : "title=\"Remove station\""} data-act="removeStation" data-index="${i}" aria-label="Remove station">✕</button></td>
-          </tr><tr class="proc-row hidden" data-proc-row="${i}"><td colspan="10"><label class="field" style="margin:0">Procedures for ${esc(s.name || s.code)}<em>One per line. At registration, choosing ${esc(s.name || s.code)} shows these to tag (with ＋ Other…), and the station sees them. Leave empty for none.</em><textarea data-procs="${i}" rows="6" style="width:100%">${esc((s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).join("\n"))}</textarea></label></td></tr><tr class="proc-row hidden" data-charge-row="${i}"><td colspan="10"><label class="field" style="margin:0">💳 Charges for ${esc(s.name || s.code)}<em>One per line, e.g. Pedia echo, Pedia consult, Fetal echo. Before the patient leaves ${esc(s.name || s.code)}, the staff tick what was done and send the patient to the Cashier, who sees them under "To pay". Leave empty for none (the station just completes the visit).</em><textarea data-charges="${i}" rows="4" style="width:100%">${esc(chargesOf(s).join("\n"))}</textarea></label></td></tr>`).join("")}
+          </tr><tr class="proc-row hidden" data-proc-row="${i}"><td colspan="10"><label class="field" style="margin:0">Procedures for ${esc(s.name || s.code)}<em>One per line. At registration, choosing ${esc(s.name || s.code)} shows these to tag (with ＋ Other…), and the station sees them. Leave empty for none.</em><textarea data-procs="${i}" rows="6" style="width:100%">${esc((s.procedures ?? DEFAULT_PROCEDURES[s.code] ?? []).join("\n"))}</textarea></label></td></tr><tr class="proc-row hidden" data-charge-row="${i}"><td colspan="10"><label class="field" style="margin:0">💳 Charges for ${esc(s.name || s.code)}<em>One per line, e.g. Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult. Before the patient leaves ${esc(s.name || s.code)}, the staff tick what was done and send the patient to the Cashier, who sees them under "To pay". Leave empty for none (the station just completes the visit).</em><textarea data-charges="${i}" rows="4" style="width:100%">${esc(chargesOf(s).join("\n"))}</textarea></label></td></tr>`).join("")}
           </tbody></table></div>
           <datalist id="station-groups">${[...new Set(["Procedures", ...draft.stations.map((s) => s.group).filter(Boolean)])].map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
           <p style="margin:8px 0 0;font-size:12px;color:var(--muted)"><b>🩺 Vitals first:</b> patients waiting for this station are called for vital signs first and appear on the front desk's Nursing station card (ticked for the clinics; tick 2D Echo 1 and 2D Echo 2 too if their patients need vital signs before going in).</p>
@@ -6102,7 +6102,7 @@ function downloadQueueReport(xlsx, state, now) {
     </div>`;
   }
 
-  /** 💳 A station with charges (e.g. Pedia Echo: Pedia echo, Pedia consult, Fetal echo): tick what to pay, then send to the Cashier. */
+  /** 💳 A station with charges (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult): tick what to pay, then send to the Cashier. */
   function chargesPanel(v, cashier, charges) {
     const items = (billingDraft[v.id] ?? []).filter((item) => charges.includes(item));
     return `<div class="bill">
