@@ -6,7 +6,7 @@ import { cleanTvMedia } from "./youtube";
 
 export const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
-const MAX_STEPS = 8;
+const MAX_STEPS = 10;
 
 export const DEFAULT_CLINIC = "The Heart Specialists Clinic";
 /** The clinic's name as set in System configuration. */
@@ -1090,7 +1090,14 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       if (!visit || !isRegistered(visit)) return fail("Patient not found.");
       const codes = Array.isArray(action.stations) ? action.stations.map(String) : [];
       for (const code of codes) if (!findStation(state, code)?.active) return fail(`Station ${code} is not available.`);
-      const done = visit.steps.filter((step) => step.status === "done");
+      let done = visit.steps.filter((step) => step.status === "done");
+      // A finished service entered twice can be deleted; one of each stays, and one with charges is kept.
+      const drop = new Set((Array.isArray(action.dropDone) ? action.dropDone : []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < done.length));
+      for (const i of drop) {
+        const step = done[i];
+        if (step.billing || !done.some((other, j) => j !== i && !drop.has(j) && other.station === step.station)) return fail(`${step.station} can only be deleted when it was entered twice.`);
+      }
+      done = done.filter((_, i) => !drop.has(i));
       const open = visit.steps.filter((step) => step.status !== "done");
       // The service being given right now cannot be moved or removed.
       const locked = open[0]?.status === "called" ? [open[0]] : [];

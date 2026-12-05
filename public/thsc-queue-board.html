@@ -119,6 +119,8 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 .serving .topay { margin: 12px 0 0; background: #4a3612; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; color: #f4e8c7; font-size: 15px; }
 .route-edit { border: 1px solid var(--line); background: #fff; color: var(--primary); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
 .route-edit:hover { border-color: var(--gold); background: #fff9e9; }
+.route-count { margin: 0; font-size: 12.5px; color: var(--muted); } .route-count.over { color: #b4233c; font-weight: 700; }
+.steps li.dropped { background: #fff1f3; border-color: #efb5bf; } .steps li.dropped .name { color: #8e2738; text-decoration: line-through; }
 .route-edit.add { border-color: #9fd3a8; background: #eef8ef; color: #2f6f3a; } .route-edit.add:hover { border-color: #2f6f3a; }
 .nl.one { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
 .nl.one .h { display: block; margin: 0; } .nl.one .h small { display: block; color: #8c7f66; font-size: 1vw; margin-top: .3vh; }
@@ -849,7 +851,7 @@ function youtubeCommand(frame, func, args = []) {
 
 const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
-const MAX_STEPS = 8;
+const MAX_STEPS = 10;
 const DEFAULT_CLINIC = "The Heart Specialists Clinic";
 /** The clinic's name as set in System configuration. */
 const clinicNameOf = (settings) => clean(settings?.clinicName, 80) || DEFAULT_CLINIC;
@@ -2028,7 +2030,15 @@ function run(state, action, now) {
             for (const code of codes)
                 if (!findStation(state, code)?.active)
                     return fail(`Station ${code} is not available.`);
-            const done = visit.steps.filter((step) => step.status === "done");
+            let done = visit.steps.filter((step) => step.status === "done");
+            // A finished service entered twice can be deleted; one of each stays, and one with charges is kept.
+            const drop = new Set((Array.isArray(action.dropDone) ? action.dropDone : []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < done.length));
+            for (const i of drop) {
+                const step = done[i];
+                if (step.billing || !done.some((other, j) => j !== i && !drop.has(j) && other.station === step.station))
+                    return fail(`${step.station} can only be deleted when it was entered twice.`);
+            }
+            done = done.filter((_, i) => !drop.has(i));
             const open = visit.steps.filter((step) => step.status !== "done");
             // The service being given right now cannot be moved or removed.
             const locked = open[0]?.status === "called" ? [open[0]] : [];
@@ -2268,7 +2278,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.3";
+const BOARD_VERSION = "2026-12-05.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5235,7 +5245,7 @@ function downloadQueueReport(xlsx, state, now) {
     const open = v.steps.filter((st) => st.status !== "done");
     const skip = open[0]?.status === "called" ? 1 : 0;
     const rest = open.slice(skip);
-    routeEdit = { id, codes: rest.map((st) => st.station), procedures: Object.fromEntries(rest.filter((st) => st.procedures?.length).map((st) => [st.station, [...st.procedures]])), completed: !open.length };
+    routeEdit = { id, codes: rest.map((st) => st.station), procedures: Object.fromEntries(rest.filter((st) => st.procedures?.length).map((st) => [st.station, [...st.procedures]])), completed: !open.length, dropDone: [], hadCodes: rest.length > 0 };
     renderRouteEditor();
   }
   function renderRouteEditor() {
@@ -5260,10 +5270,16 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="panel-h"><div><h2>${reopen ? "＋ Add service" : "Route"} · <span class="mono">${esc(currentLabel(v))}</span></h2><p>${esc(v.name)}. ${reopen ? "The visit is complete. Add the service the doctor asked for (e.g. X-ray): the patient goes back into that line with the same queue number." : `Change, reorder or delete the services still to come. Finished services${locked ? " and the one being served now" : ""} stay as they are.`}</p></div><button class="btn sm ghost" data-act="closeRoute">Close</button></div>
       <div class="panel-b" style="display:grid;gap:12px">
         <ol class="steps">
-          ${done.map((st) => `<li style="opacity:.6"><span class="n">✓</span><b class="mono">${esc(st.station)}</b><span class="name">${esc(stationName(state, st.station))} · done</span></li>`).join("")}
+          ${done.map((st, i) => {
+            const dropped = routeEdit.dropDone.includes(i);
+            // A repeat of another finished service (still kept) can be deleted.
+            const repeat = !st.billing && done.some((other, j) => j !== i && !routeEdit.dropDone.includes(j) && other.station === st.station);
+            return `<li class="${dropped ? "dropped" : ""}" style="opacity:${dropped ? 1 : .6}"><span class="n">${dropped ? "✕" : "✓"}</span><b class="mono">${esc(st.station)}</b><span class="name">${esc(stationName(state, st.station))} · ${dropped ? "will be deleted" : "done"}${repeat && !dropped ? ` <span class="tag" style="background:#fde3e8;color:#8e2738">entered twice</span>` : ""}</span>${dropped ? `<button type="button" title="Keep it" data-act="routeKeepDone" data-index="${i}">↺ Keep</button>` : repeat ? `<button type="button" title="Delete this repeat" aria-label="Delete ${esc(stationName(state, st.station))} (entered twice)" data-act="routeDropDone" data-index="${i}">✕</button>` : ""}</li>`;
+          }).join("")}
           ${locked ? `<li><span class="n">▶</span><b class="mono">${esc(locked.station)}</b><span class="name">${esc(stationName(state, locked.station))} · being served now</span></li>` : ""}
           ${routeEdit.codes.map((code, i) => `<li><span class="n">${first + i + 1}.</span><b class="mono">${esc(ticketLabel(v, code))}</b><span class="name">${esc(stationName(state, code))}</span>${i ? `<button type="button" title="Move up" aria-label="Move ${esc(stationName(state, code))} up" data-act="routeUp" data-index="${i}">↑</button>` : ""}<button type="button" title="Remove" aria-label="Remove ${esc(stationName(state, code))}" data-act="routeRemove" data-index="${i}">✕</button></li>`).join("")}
         </ol>
+        <p class="route-count${(done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length) > MAX_STEPS ? " over" : ""}">${done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length} of ${MAX_STEPS} services${(done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length) > MAX_STEPS ? " · too many: delete a repeat or a service still to come" : ""}</p>
         ${routeEdit.codes.length ? "" : `<p class="empty" style="margin:0">${reopen ? "Tap a service below to add it." : `No services left. Saving ${locked ? "ends the visit after the current service" : "finishes this patient's visit"}.`}</p>`}
         ${procBoxes}
         <div class="field" style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#514838">Add a service<div class="chips">${stations.map((st) => `<button type="button" data-act="routeAdd" data-code="${esc(st.code)}">＋ <b class="mono">${esc(st.code)}</b> <span>${esc(st.name)}</span></button>`).join("")}</div></div>
@@ -6714,6 +6730,8 @@ function downloadQueueReport(xlsx, state, now) {
       case "closeRoute": routeEdit = null; renderRouteEditor(); break;
       case "closeRouteBg": if (event.target === el) { routeEdit = null; renderRouteEditor(); } break;
       case "routeAdd": if (routeEdit) { routeEdit.codes.push(code); renderRouteEditor(); } break;
+      case "routeDropDone": if (routeEdit) { routeEdit.dropDone.push(Number(index)); renderRouteEditor(); } break;
+      case "routeKeepDone": if (routeEdit) { routeEdit.dropDone = routeEdit.dropDone.filter((i) => i !== Number(index)); renderRouteEditor(); } break;
       case "routeRemove": if (routeEdit) { routeEdit.codes.splice(Number(index), 1); renderRouteEditor(); } break;
       case "routeUp": if (routeEdit) { const i = Number(index); [routeEdit.codes[i - 1], routeEdit.codes[i]] = [routeEdit.codes[i], routeEdit.codes[i - 1]]; renderRouteEditor(); } break;
       case "routeClear": if (routeEdit) { routeEdit.codes = []; renderRouteEditor(); } break;
@@ -6722,10 +6740,10 @@ function downloadQueueReport(xlsx, state, now) {
       case "routeSave": {
         if (!routeEdit) break;
         const v = state.visits.find((x) => x.id === routeEdit.id);
-        if (!routeEdit.codes.length && !confirm(`Delete the rest of ${v ? currentLabel(v) : "this patient"}'s route? Their visit ends after any service in progress.`)) break;
-        const { id: visitId, codes, completed: reopened } = routeEdit;
+        if (!routeEdit.codes.length && routeEdit.hadCodes && !confirm(`Delete the rest of ${v ? currentLabel(v) : "this patient"}'s route? Their visit ends after any service in progress.`)) break;
+        const { id: visitId, codes, completed: reopened, dropDone, hadCodes } = routeEdit;
         const procedures = Object.fromEntries(codes.filter((c) => procListOf(c).length).map((c) => [c, routeEdit.procedures[c] ?? []]));
-        void dispatch({ type: "setRoute", visitId, stations: codes, procedures }, (r) => (codes.length ? (reopened ? `Added. ${r.label} is back in line.` : `Route saved. Next: ${r.label}.`) : "Route deleted.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
+        void dispatch({ type: "setRoute", visitId, stations: codes, procedures, ...(dropDone.length ? { dropDone } : {}) }, (r) => (codes.length ? (reopened ? `Added. ${r.label} is back in line.` : `Route saved. Next: ${r.label}.`) : hadCodes ? "Route deleted." : "Route saved.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
         break;
       }
       case "billItem": {
