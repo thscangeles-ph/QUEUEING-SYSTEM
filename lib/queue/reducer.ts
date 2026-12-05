@@ -1110,6 +1110,12 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
           step.queuedAt = null;
         }
       });
+      // Procedures sent for a station (e.g. X-ray: Chest PA) replace the ones on its open step.
+      const procedures = action.procedures && typeof action.procedures === "object" ? action.procedures : null;
+      if (procedures) for (const step of next) if (step.station in procedures) {
+        const list = cleanProcedures(procedures[step.station], 12);
+        if (list.length) step.procedures = list; else delete step.procedures;
+      }
       visit.steps = [...done, ...locked, ...next];
       return { ok: true, visitId: visit.id, label: currentLabel(visit) };
     }

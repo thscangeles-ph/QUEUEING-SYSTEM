@@ -119,6 +119,7 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 .serving .topay { margin: 12px 0 0; background: #4a3612; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; color: #f4e8c7; font-size: 15px; }
 .route-edit { border: 1px solid var(--line); background: #fff; color: var(--primary); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
 .route-edit:hover { border-color: var(--gold); background: #fff9e9; }
+.route-edit.add { border-color: #9fd3a8; background: #eef8ef; color: #2f6f3a; } .route-edit.add:hover { border-color: #2f6f3a; }
 .nl.one { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
 .nl.one .h { display: block; margin: 0; } .nl.one .h small { display: block; color: #8c7f66; font-size: 1vw; margin-top: .3vh; }
 .nl-group { margin-top: 1.4vh; } .nl-group + .nl-group { margin-top: 2vh; }
@@ -2043,6 +2044,17 @@ function run(state, action, now) {
                     step.queuedAt = null;
                 }
             });
+            // Procedures sent for a station (e.g. X-ray: Chest PA) replace the ones on its open step.
+            const procedures = action.procedures && typeof action.procedures === "object" ? action.procedures : null;
+            if (procedures)
+                for (const step of next)
+                    if (step.station in procedures) {
+                        const list = cleanProcedures(procedures[step.station], 12);
+                        if (list.length)
+                            step.procedures = list;
+                        else
+                            delete step.procedures;
+                    }
             visit.steps = [...done, ...locked, ...next];
             return { ok: true, visitId: visit.id, label: currentLabel(visit) };
         }
@@ -2250,7 +2262,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-04.4";
+const BOARD_VERSION = "2026-12-05.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4427,7 +4439,7 @@ function downloadQueueReport(xlsx, state, now) {
         <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
-        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
+        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
         <td><div class="acts">${v.cancelled ? "" : [
           !v.verified ? `<button class="btn sm" data-act="verify" data-id="${v.id}">Verify</button>` : "",
           status === "missed" ? `<button class="btn sm outline" data-act="requeue" data-id="${v.id}">Return to line</button>` : "",
@@ -5214,7 +5226,8 @@ function downloadQueueReport(xlsx, state, now) {
     if (!v) return;
     const open = v.steps.filter((st) => st.status !== "done");
     const skip = open[0]?.status === "called" ? 1 : 0;
-    routeEdit = { id, codes: open.slice(skip).map((st) => st.station) };
+    const rest = open.slice(skip);
+    routeEdit = { id, codes: rest.map((st) => st.station), procedures: Object.fromEntries(rest.filter((st) => st.procedures?.length).map((st) => [st.station, [...st.procedures]])), completed: !open.length };
     renderRouteEditor();
   }
   function renderRouteEditor() {
@@ -5227,17 +5240,26 @@ function downloadQueueReport(xlsx, state, now) {
     const locked = open[0]?.status === "called" ? open[0] : null;
     const first = done.length + (locked ? 1 : 0);
     const stations = state.settings.stations.filter((st) => st.active);
-    box.innerHTML = `<div class="modal-bg" data-act="closeRouteBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="Edit route">
-      <div class="panel-h"><div><h2>Route · <span class="mono">${esc(currentLabel(v))}</span></h2><p>${esc(v.name)}. Change, reorder or delete the services still to come. Finished services${locked ? " and the one being served now" : ""} stay as they are.</p></div><button class="btn sm ghost" data-act="closeRoute">Close</button></div>
+    const reopen = routeEdit.completed;
+    // For stations with a procedure list (e.g. X-ray), the procedures to do there.
+    const procBoxes = routeEdit.codes.filter((code, i) => routeEdit.codes.indexOf(code) === i && procListOf(code).length).map((code) => {
+      const chosen = routeEdit.procedures[code] ?? [];
+      const list = [...procListOf(code), ...chosen.filter((p) => !procListOf(code).includes(p))];
+      return `<div class="proc-box"><b>${procIcon(code)} ${esc(stationName(state, code))} · procedures</b><small>Tap all that apply. ${esc(stationName(state, code))} sees them.</small>
+        <div>${list.map((p) => `<button type="button" class="proc-chip${chosen.includes(p) ? " on" : ""}" data-act="routeProc" data-code="${esc(code)}" data-proc="${esc(p)}">${chosen.includes(p) ? "✓ " : ""}${esc(p)}</button>`).join("")}<button type="button" class="proc-chip add" data-act="routeProcOther" data-code="${esc(code)}">＋ Other…</button></div></div>`;
+    }).join("");
+    box.innerHTML = `<div class="modal-bg" data-act="closeRouteBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="${reopen ? "Add a service" : "Edit route"}">
+      <div class="panel-h"><div><h2>${reopen ? "＋ Add service" : "Route"} · <span class="mono">${esc(currentLabel(v))}</span></h2><p>${esc(v.name)}. ${reopen ? "The visit is complete. Add the service the doctor asked for (e.g. X-ray): the patient goes back into that line with the same queue number." : `Change, reorder or delete the services still to come. Finished services${locked ? " and the one being served now" : ""} stay as they are.`}</p></div><button class="btn sm ghost" data-act="closeRoute">Close</button></div>
       <div class="panel-b" style="display:grid;gap:12px">
         <ol class="steps">
           ${done.map((st) => `<li style="opacity:.6"><span class="n">✓</span><b class="mono">${esc(st.station)}</b><span class="name">${esc(stationName(state, st.station))} · done</span></li>`).join("")}
           ${locked ? `<li><span class="n">▶</span><b class="mono">${esc(locked.station)}</b><span class="name">${esc(stationName(state, locked.station))} · being served now</span></li>` : ""}
           ${routeEdit.codes.map((code, i) => `<li><span class="n">${first + i + 1}.</span><b class="mono">${esc(ticketLabel(v, code))}</b><span class="name">${esc(stationName(state, code))}</span>${i ? `<button type="button" title="Move up" aria-label="Move ${esc(stationName(state, code))} up" data-act="routeUp" data-index="${i}">↑</button>` : ""}<button type="button" title="Remove" aria-label="Remove ${esc(stationName(state, code))}" data-act="routeRemove" data-index="${i}">✕</button></li>`).join("")}
         </ol>
-        ${routeEdit.codes.length ? "" : `<p class="empty" style="margin:0">No services left. Saving ${locked ? "ends the visit after the current service" : "finishes this patient's visit"}.</p>`}
+        ${routeEdit.codes.length ? "" : `<p class="empty" style="margin:0">${reopen ? "Tap a service below to add it." : `No services left. Saving ${locked ? "ends the visit after the current service" : "finishes this patient's visit"}.`}</p>`}
+        ${procBoxes}
         <div class="field" style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#514838">Add a service<div class="chips">${stations.map((st) => `<button type="button" data-act="routeAdd" data-code="${esc(st.code)}">＋ <b class="mono">${esc(st.code)}</b> <span>${esc(st.name)}</span></button>`).join("")}</div></div>
-        <div class="set-foot"><button class="btn danger" data-act="routeClear" ${routeEdit.codes.length ? "" : "disabled"}>Delete remaining route</button><button class="btn" data-act="routeSave">Save route</button></div>
+        <div class="set-foot">${reopen ? `<span></span><button class="btn" data-act="routeSave" ${routeEdit.codes.length ? "" : "disabled"}>＋ Add to the visit</button>` : `<button class="btn danger" data-act="routeClear" ${routeEdit.codes.length ? "" : "disabled"}>Delete remaining route</button><button class="btn" data-act="routeSave">Save route</button>`}</div>
       </div></section></div>`;
   }
 
@@ -6676,12 +6698,15 @@ function downloadQueueReport(xlsx, state, now) {
       case "routeRemove": if (routeEdit) { routeEdit.codes.splice(Number(index), 1); renderRouteEditor(); } break;
       case "routeUp": if (routeEdit) { const i = Number(index); [routeEdit.codes[i - 1], routeEdit.codes[i]] = [routeEdit.codes[i], routeEdit.codes[i - 1]]; renderRouteEditor(); } break;
       case "routeClear": if (routeEdit) { routeEdit.codes = []; renderRouteEditor(); } break;
+      case "routeProc": if (routeEdit) { const list = routeEdit.procedures[code] ?? []; const p = el.dataset.proc; routeEdit.procedures[code] = list.includes(p) ? list.filter((x) => x !== p) : [...list, p]; renderRouteEditor(); } break;
+      case "routeProcOther": if (routeEdit) { const text = (prompt(`Another ${stationName(state, code)} procedure:`) || "").trim().slice(0, 60); if (text) { const list = routeEdit.procedures[code] ?? []; if (!list.includes(text)) routeEdit.procedures[code] = [...list, text]; renderRouteEditor(); } } break;
       case "routeSave": {
         if (!routeEdit) break;
         const v = state.visits.find((x) => x.id === routeEdit.id);
         if (!routeEdit.codes.length && !confirm(`Delete the rest of ${v ? currentLabel(v) : "this patient"}'s route? Their visit ends after any service in progress.`)) break;
-        const { id: visitId, codes } = routeEdit;
-        void dispatch({ type: "setRoute", visitId, stations: codes }, (r) => (codes.length ? `Route saved. Next: ${r.label}.` : "Route deleted.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
+        const { id: visitId, codes, completed: reopened } = routeEdit;
+        const procedures = Object.fromEntries(codes.filter((c) => procListOf(c).length).map((c) => [c, routeEdit.procedures[c] ?? []]));
+        void dispatch({ type: "setRoute", visitId, stations: codes, procedures }, (r) => (codes.length ? (reopened ? `Added. ${r.label} is back in line.` : `Route saved. Next: ${r.label}.`) : "Route deleted.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
         break;
       }
       case "billItem": {
