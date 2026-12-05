@@ -341,7 +341,9 @@ export type QueueAction =
   | { type: "tvStatus"; sound: boolean }
   | { type: "requeue"; visitId: string }
   /** Replaces the services still to come; finished services and the one being served now stay as they are. */
-  | { type: "setRoute"; visitId: string; stations: string[] }
+  /** procedures: for stations with a procedure list (e.g. X-ray), what to do there, by station code. */
+  /** dropDone: finished services to delete (positions among the finished ones), only a repeat of another finished service. */
+  | { type: "setRoute"; visitId: string; stations: string[]; procedures?: Record<string, string[]>; dropDone?: number[] }
   | { type: "cancel"; visitId: string }
   /** configPin is the configuration PIN; the front desk's TV sound control may change only the video's sound without it. */
   | { type: "updateSettings"; settings: Settings; configPin?: string }

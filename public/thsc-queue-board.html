@@ -119,6 +119,9 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 .serving .topay { margin: 12px 0 0; background: #4a3612; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; color: #f4e8c7; font-size: 15px; }
 .route-edit { border: 1px solid var(--line); background: #fff; color: var(--primary); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
 .route-edit:hover { border-color: var(--gold); background: #fff9e9; }
+.route-count { margin: 0; font-size: 12.5px; color: var(--muted); } .route-count.over { color: #b4233c; font-weight: 700; }
+.steps li.dropped { background: #fff1f3; border-color: #efb5bf; } .steps li.dropped .name { color: #8e2738; text-decoration: line-through; }
+.route-edit.add { border-color: #9fd3a8; background: #eef8ef; color: #2f6f3a; } .route-edit.add:hover { border-color: #2f6f3a; }
 .nl.one { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
 .nl.one .h { display: block; margin: 0; } .nl.one .h small { display: block; color: #8c7f66; font-size: 1vw; margin-top: .3vh; }
 .nl-group { margin-top: 1.4vh; } .nl-group + .nl-group { margin-top: 2vh; }
@@ -383,6 +386,11 @@ tr.cancelled td { opacity: .55; }
 .desk-cards .dc-row b { text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
 .desk-cards .dc-chip { border: 1px solid #5c4b2d; background: #3a3022; color: #f4e8c7; border-radius: 8px; padding: 3px 8px; font: 800 14px ui-monospace, Consolas, monospace; cursor: pointer; }
 .desk-cards .dc-chip.missed { border-style: dashed; color: #f4c3cc; } .desk-cards .dc-chip small { font: 600 11px system-ui, sans-serif; color: #cbbd9d; margin-left: 4px; }
+.desk-cards .dc-pick { margin-top: 12px; } .desk-cards .dc-pick label { display: block; font-size: 12px; color: #cbbd9d; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+.desk-cards .send-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.desk-cards .send-row select { flex: 1 1 100%; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid #5c4b2d; background: #2b2118; color: #f4e8c7; padding: 0 10px; font: inherit; font-size: 14px; }
+.desk-cards .send-go { flex: 1 1 100%; border: 1px solid var(--gold-2); background: transparent; color: var(--gold-2); border-radius: 10px; min-height: 40px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.desk-cards .send-go:disabled { opacity: .4; cursor: default; border-color: #5c4b2d; color: #cbbd9d; }
 .desk-cards .dc-next { font: 800 14px ui-monospace, Consolas, monospace; color: #e8dec7; }
 /* Coming up: patients whose route reaches this station later, still at another station. */
 .wlist li.soon { background: #fbf8f1; border-style: dashed; flex-wrap: wrap; } .wlist li.soon .who { flex: 1; min-width: 160px; }
@@ -401,6 +409,7 @@ tr.cancelled td { opacity: .55; }
 .wlist .who { flex: 1; min-width: 0; }
 .wlist .who b { display: block; font-size: 18px; }
 .wlist .who span { color: #5e5443; font-size: 13px; }
+.wlist .who b.pname { display: inline; font-size: 14.5px; font-weight: 700; color: var(--ink); } .wlist .who .facts { display: block; margin-top: 2px; font-size: 12.5px; color: #6f6452; }
 .wlist .t { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* TV display */
@@ -842,7 +851,7 @@ function youtubeCommand(frame, func, args = []) {
 
 const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
-const MAX_STEPS = 8;
+const MAX_STEPS = 10;
 const DEFAULT_CLINIC = "The Heart Specialists Clinic";
 /** The clinic's name as set in System configuration. */
 const clinicNameOf = (settings) => clean(settings?.clinicName, 80) || DEFAULT_CLINIC;
@@ -2021,7 +2030,15 @@ function run(state, action, now) {
             for (const code of codes)
                 if (!findStation(state, code)?.active)
                     return fail(`Station ${code} is not available.`);
-            const done = visit.steps.filter((step) => step.status === "done");
+            let done = visit.steps.filter((step) => step.status === "done");
+            // A finished service entered twice can be deleted; one of each stays, and one with charges is kept.
+            const drop = new Set((Array.isArray(action.dropDone) ? action.dropDone : []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < done.length));
+            for (const i of drop) {
+                const step = done[i];
+                if (step.billing || !done.some((other, j) => j !== i && !drop.has(j) && other.station === step.station))
+                    return fail(`${step.station} can only be deleted when it was entered twice.`);
+            }
+            done = done.filter((_, i) => !drop.has(i));
             const open = visit.steps.filter((step) => step.status !== "done");
             // The service being given right now cannot be moved or removed.
             const locked = open[0]?.status === "called" ? [open[0]] : [];
@@ -2043,6 +2060,17 @@ function run(state, action, now) {
                     step.queuedAt = null;
                 }
             });
+            // Procedures sent for a station (e.g. X-ray: Chest PA) replace the ones on its open step.
+            const procedures = action.procedures && typeof action.procedures === "object" ? action.procedures : null;
+            if (procedures)
+                for (const step of next)
+                    if (step.station in procedures) {
+                        const list = cleanProcedures(procedures[step.station], 12);
+                        if (list.length)
+                            step.procedures = list;
+                        else
+                            delete step.procedures;
+                    }
             visit.steps = [...done, ...locked, ...next];
             return { ok: true, visitId: visit.id, label: currentLabel(visit) };
         }
@@ -2250,7 +2278,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-04.4";
+const BOARD_VERSION = "2026-12-05.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3565,6 +3593,8 @@ function downloadQueueReport(xlsx, state, now) {
   const clinicStationsFor = (kind) => (clinicOf(kind) && state?.settings.stations.some((st) => st.active && st.code === `C${kind.slice(1)}`) ? [`C${kind.slice(1)}`] : []);
   const clinicStations = () => clinicStationsFor(deskTab);
   /** Birthday, age and requesting physician in one line for staff screens, e.g. "🎂 Mar 5, 1971 · 54 y · Requested by Dr. Santos". */
+  /** Waiting lines: the details staff type into their own systems (birthday, age, requesting physician). */
+  const waitFacts = (v) => { const facts = [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", v.requestingPhysician ? `🩺 Requested by ${esc(v.requestingPhysician)}` : ""].filter(Boolean); return facts.length ? `<span class="facts">${facts.join(" · ")}</span>` : ""; };
   const patientFacts = (v) => [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", v.requestingPhysician ? `Requested by ${esc(v.requestingPhysician)}` : ""].filter(Boolean).join(" · ");
   /** The tags that show a patient's group on staff screens: HMO (company), or Clinic 1–3 (pre-scheduled). */
   const groupTag = (v, withLoa = false) => (v.kind === "H" ? `<span class="tag hmo">HMO${v.hmo ? ` · ${esc(v.hmo)}` : ""}${withLoa && v.loa ? ` · LOA ${esc(v.loa)}` : ""}</span>` : clinicOf(v.kind) ? `<span class="tag clinic">${clinicOf(v.kind)}${PRESCHEDULED_KINDS.includes(v.kind) ? " · pre-scheduled" : ""}</span>` : "");
@@ -4427,7 +4457,7 @@ function downloadQueueReport(xlsx, state, now) {
         <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
-        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
+        <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
         <td><div class="acts">${v.cancelled ? "" : [
           !v.verified ? `<button class="btn sm" data-act="verify" data-id="${v.id}">Verify</button>` : "",
           status === "missed" ? `<button class="btn sm outline" data-act="requeue" data-id="${v.id}">Return to line</button>` : "",
@@ -5214,7 +5244,8 @@ function downloadQueueReport(xlsx, state, now) {
     if (!v) return;
     const open = v.steps.filter((st) => st.status !== "done");
     const skip = open[0]?.status === "called" ? 1 : 0;
-    routeEdit = { id, codes: open.slice(skip).map((st) => st.station) };
+    const rest = open.slice(skip);
+    routeEdit = { id, codes: rest.map((st) => st.station), procedures: Object.fromEntries(rest.filter((st) => st.procedures?.length).map((st) => [st.station, [...st.procedures]])), completed: !open.length, dropDone: [], hadCodes: rest.length > 0 };
     renderRouteEditor();
   }
   function renderRouteEditor() {
@@ -5227,17 +5258,32 @@ function downloadQueueReport(xlsx, state, now) {
     const locked = open[0]?.status === "called" ? open[0] : null;
     const first = done.length + (locked ? 1 : 0);
     const stations = state.settings.stations.filter((st) => st.active);
-    box.innerHTML = `<div class="modal-bg" data-act="closeRouteBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="Edit route">
-      <div class="panel-h"><div><h2>Route · <span class="mono">${esc(currentLabel(v))}</span></h2><p>${esc(v.name)}. Change, reorder or delete the services still to come. Finished services${locked ? " and the one being served now" : ""} stay as they are.</p></div><button class="btn sm ghost" data-act="closeRoute">Close</button></div>
+    const reopen = routeEdit.completed;
+    // For stations with a procedure list (e.g. X-ray), the procedures to do there.
+    const procBoxes = routeEdit.codes.filter((code, i) => routeEdit.codes.indexOf(code) === i && procListOf(code).length).map((code) => {
+      const chosen = routeEdit.procedures[code] ?? [];
+      const list = [...procListOf(code), ...chosen.filter((p) => !procListOf(code).includes(p))];
+      return `<div class="proc-box"><b>${procIcon(code)} ${esc(stationName(state, code))} · procedures</b><small>Tap all that apply. ${esc(stationName(state, code))} sees them.</small>
+        <div>${list.map((p) => `<button type="button" class="proc-chip${chosen.includes(p) ? " on" : ""}" data-act="routeProc" data-code="${esc(code)}" data-proc="${esc(p)}">${chosen.includes(p) ? "✓ " : ""}${esc(p)}</button>`).join("")}<button type="button" class="proc-chip add" data-act="routeProcOther" data-code="${esc(code)}">＋ Other…</button></div></div>`;
+    }).join("");
+    box.innerHTML = `<div class="modal-bg" data-act="closeRouteBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="${reopen ? "Add a service" : "Edit route"}">
+      <div class="panel-h"><div><h2>${reopen ? "＋ Add service" : "Route"} · <span class="mono">${esc(currentLabel(v))}</span></h2><p>${esc(v.name)}. ${reopen ? "The visit is complete. Add the service the doctor asked for (e.g. X-ray): the patient goes back into that line with the same queue number." : `Change, reorder or delete the services still to come. Finished services${locked ? " and the one being served now" : ""} stay as they are.`}</p></div><button class="btn sm ghost" data-act="closeRoute">Close</button></div>
       <div class="panel-b" style="display:grid;gap:12px">
         <ol class="steps">
-          ${done.map((st) => `<li style="opacity:.6"><span class="n">✓</span><b class="mono">${esc(st.station)}</b><span class="name">${esc(stationName(state, st.station))} · done</span></li>`).join("")}
+          ${done.map((st, i) => {
+            const dropped = routeEdit.dropDone.includes(i);
+            // A repeat of another finished service (still kept) can be deleted.
+            const repeat = !st.billing && done.some((other, j) => j !== i && !routeEdit.dropDone.includes(j) && other.station === st.station);
+            return `<li class="${dropped ? "dropped" : ""}" style="opacity:${dropped ? 1 : .6}"><span class="n">${dropped ? "✕" : "✓"}</span><b class="mono">${esc(st.station)}</b><span class="name">${esc(stationName(state, st.station))} · ${dropped ? "will be deleted" : "done"}${repeat && !dropped ? ` <span class="tag" style="background:#fde3e8;color:#8e2738">entered twice</span>` : ""}</span>${dropped ? `<button type="button" title="Keep it" data-act="routeKeepDone" data-index="${i}">↺ Keep</button>` : repeat ? `<button type="button" title="Delete this repeat" aria-label="Delete ${esc(stationName(state, st.station))} (entered twice)" data-act="routeDropDone" data-index="${i}">✕</button>` : ""}</li>`;
+          }).join("")}
           ${locked ? `<li><span class="n">▶</span><b class="mono">${esc(locked.station)}</b><span class="name">${esc(stationName(state, locked.station))} · being served now</span></li>` : ""}
           ${routeEdit.codes.map((code, i) => `<li><span class="n">${first + i + 1}.</span><b class="mono">${esc(ticketLabel(v, code))}</b><span class="name">${esc(stationName(state, code))}</span>${i ? `<button type="button" title="Move up" aria-label="Move ${esc(stationName(state, code))} up" data-act="routeUp" data-index="${i}">↑</button>` : ""}<button type="button" title="Remove" aria-label="Remove ${esc(stationName(state, code))}" data-act="routeRemove" data-index="${i}">✕</button></li>`).join("")}
         </ol>
-        ${routeEdit.codes.length ? "" : `<p class="empty" style="margin:0">No services left. Saving ${locked ? "ends the visit after the current service" : "finishes this patient's visit"}.</p>`}
+        <p class="route-count${(done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length) > MAX_STEPS ? " over" : ""}">${done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length} of ${MAX_STEPS} services${(done.length - routeEdit.dropDone.length + (locked ? 1 : 0) + routeEdit.codes.length) > MAX_STEPS ? " · too many: delete a repeat or a service still to come" : ""}</p>
+        ${routeEdit.codes.length ? "" : `<p class="empty" style="margin:0">${reopen ? "Tap a service below to add it." : `No services left. Saving ${locked ? "ends the visit after the current service" : "finishes this patient's visit"}.`}</p>`}
+        ${procBoxes}
         <div class="field" style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#514838">Add a service<div class="chips">${stations.map((st) => `<button type="button" data-act="routeAdd" data-code="${esc(st.code)}">＋ <b class="mono">${esc(st.code)}</b> <span>${esc(st.name)}</span></button>`).join("")}</div></div>
-        <div class="set-foot"><button class="btn danger" data-act="routeClear" ${routeEdit.codes.length ? "" : "disabled"}>Delete remaining route</button><button class="btn" data-act="routeSave">Save route</button></div>
+        <div class="set-foot">${reopen ? `<span></span><button class="btn" data-act="routeSave" ${routeEdit.codes.length ? "" : "disabled"}>＋ Add to the visit</button>` : `<button class="btn danger" data-act="routeClear" ${routeEdit.codes.length ? "" : "disabled"}>Delete remaining route</button><button class="btn" data-act="routeSave">Save route</button>`}</div>
       </div></section></div>`;
   }
 
@@ -5435,6 +5481,12 @@ function downloadQueueReport(xlsx, state, now) {
     return `<div class="send"><p>Complete and send to</p><div class="send-row"><select data-send-pick="${v.id}" aria-label="Complete and send ${esc(arrivalLabel(v))} to"><option value="">Choose where to send the patient…</option>${list.map((st) => `<option value="${esc(st.code)}"${st.code === chosen ? " selected" : ""}>${esc(st.code)} · ${esc(st.name)}</option>`).join("")}</select><button type="button" class="send-go" data-act="completeSend" data-id="${v.id}"${chosen ? "" : " disabled"}>${label(chosen)}</button></div></div>`;
   }
   document.addEventListener("change", (event) => {
+    if (!("deskCardPick" in (event.target.dataset ?? {}))) return;
+    deskCardPick = Number(event.target.value) || null;
+    const go = event.target.parentElement.querySelector(".send-go");
+    if (go) { go.disabled = !deskCardPick; go.textContent = deskCardPick ? `📢 Call again · ${pad2(deskCardPick)}` : "📢 Call again"; }
+  });
+  document.addEventListener("change", (event) => {
     const id = event.target.dataset?.sendPick;
     if (!id) return;
     sendChoice[id] = event.target.value;
@@ -5499,6 +5551,7 @@ function downloadQueueReport(xlsx, state, now) {
   const cardTag = (i) => `<span class="tag" style="${i === 1 ? "background:#e4edf8;color:#2d5d9a" : "background:#fde3e8;color:#8e2738"}">${esc(cardCounterNames(state.settings)[i] ?? "")}</span>`;
   /** Front desk › Regular: which Concierge counter this computer calls cards for (kept on this computer). */
   const DESK_CARD_KEY = "thsc-queue-desk-card-counter";
+  let deskCardPick = null;
   let deskCardCounter = (() => { try { return Number(localStorage.getItem(DESK_CARD_KEY)) === 1 ? 1 : 0; } catch { return 0; } })();
   /** Front desk › Regular: call the laminated cards and give Regular or Priority lane numbers without opening Stations. */
   function renderDeskCards() {
@@ -5526,7 +5579,11 @@ function downloadQueueReport(xlsx, state, now) {
         : `<p style="color:#e8dec7;font-size:15px;margin:12px 0 0">No card called yet at ${esc(names[i])}.</p>`}
       <button class="callnext" data-act="cardCall" data-counter="${i}"${mine ? ` title="Give ${esc(pad2(mine.number))} its queue number first, or mark it Did not come."` : ""}>🔔 Call next card · <span class="mono">${esc(pad2(start))}</span></button>
       <div class="dc-row"><b>Next</b><span class="dc-next">${nextCards.map(pad2).join(" · ")}</span></div>
-      ${others.length ? `<div class="dc-row"><b>Called, no number yet</b>${others.map((c) => `<button type="button" class="dc-chip${c.missedAt ? " missed" : ""}" data-act="cardAgain" data-card="${c.number}" data-counter="${i}" title="${c.missedAt ? "Did not come — " : ""}Call card ${esc(pad2(c.number))} again to ${esc(names[i])}">${esc(pad2(c.number))}${short(c)}</button>`).join("")}</div>` : ""}`;
+      ${others.length ? (() => {
+        // One list instead of a chip for every card, so many called cards do not fill the panel.
+        const picked = others.some((c) => c.number === deskCardPick) ? deskCardPick : null;
+        return `<div class="dc-pick"><label for="dc-pick-sel"><b>Called, no number yet · ${others.length}</b></label><div class="send-row"><select id="dc-pick-sel" data-desk-card-pick><option value="">Choose a card to call again…</option>${others.map((c) => `<option value="${c.number}"${c.number === picked ? " selected" : ""}>${esc(pad2(c.number))} · ${esc(names[c.counter] ?? "")} · ${c.missedAt ? `did not come ${formatTime(c.missedAt)}` : `called ${formatTime(c.calledAt)}`}</option>`).join("")}</select><button type="button" class="send-go" data-act="deskCardAgain" data-counter="${i}"${picked ? "" : " disabled"}>📢 Call again${picked ? ` · ${esc(pad2(picked))}` : ""}</button></div></div>`;
+      })() : ""}`;
   }
   /** One Concierge counter's screen: the card it called, Regular / Priority lane, the next cards and today's cards. */
   function renderCardCounter(box, i) {
@@ -5618,7 +5675,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <div class="col">
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(name)} · ${n}</h2><p>One line for ${members.map((st) => esc(st.name)).join(", ")}: priority lane first, then in the order they joined.</p></div></div>
-            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span>${esc(v.name)} ${testTag(code)}${v.age !== null && v.age !== undefined ? ` · ${v.age} y` : ""}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}</span></div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b> ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel(codes, members.map((st) => st.name).join(", "))}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map(({ v, code }) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span>${esc(v.name)} ${testTag(code)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -5705,7 +5762,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <div class="col">
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(station.name)}</h2><p>Priority lane patients are called first, then in arrival order.${reorder ? " Drag ⠿ to change who is called next." : ""}</p></div></div>
-            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}${v.age !== null && v.age !== undefined ? ` · ${v.age} y` : ""}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span></div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -6673,15 +6730,20 @@ function downloadQueueReport(xlsx, state, now) {
       case "closeRoute": routeEdit = null; renderRouteEditor(); break;
       case "closeRouteBg": if (event.target === el) { routeEdit = null; renderRouteEditor(); } break;
       case "routeAdd": if (routeEdit) { routeEdit.codes.push(code); renderRouteEditor(); } break;
+      case "routeDropDone": if (routeEdit) { routeEdit.dropDone.push(Number(index)); renderRouteEditor(); } break;
+      case "routeKeepDone": if (routeEdit) { routeEdit.dropDone = routeEdit.dropDone.filter((i) => i !== Number(index)); renderRouteEditor(); } break;
       case "routeRemove": if (routeEdit) { routeEdit.codes.splice(Number(index), 1); renderRouteEditor(); } break;
       case "routeUp": if (routeEdit) { const i = Number(index); [routeEdit.codes[i - 1], routeEdit.codes[i]] = [routeEdit.codes[i], routeEdit.codes[i - 1]]; renderRouteEditor(); } break;
       case "routeClear": if (routeEdit) { routeEdit.codes = []; renderRouteEditor(); } break;
+      case "routeProc": if (routeEdit) { const list = routeEdit.procedures[code] ?? []; const p = el.dataset.proc; routeEdit.procedures[code] = list.includes(p) ? list.filter((x) => x !== p) : [...list, p]; renderRouteEditor(); } break;
+      case "routeProcOther": if (routeEdit) { const text = (prompt(`Another ${stationName(state, code)} procedure:`) || "").trim().slice(0, 60); if (text) { const list = routeEdit.procedures[code] ?? []; if (!list.includes(text)) routeEdit.procedures[code] = [...list, text]; renderRouteEditor(); } } break;
       case "routeSave": {
         if (!routeEdit) break;
         const v = state.visits.find((x) => x.id === routeEdit.id);
-        if (!routeEdit.codes.length && !confirm(`Delete the rest of ${v ? currentLabel(v) : "this patient"}'s route? Their visit ends after any service in progress.`)) break;
-        const { id: visitId, codes } = routeEdit;
-        void dispatch({ type: "setRoute", visitId, stations: codes }, (r) => (codes.length ? `Route saved. Next: ${r.label}.` : "Route deleted.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
+        if (!routeEdit.codes.length && routeEdit.hadCodes && !confirm(`Delete the rest of ${v ? currentLabel(v) : "this patient"}'s route? Their visit ends after any service in progress.`)) break;
+        const { id: visitId, codes, completed: reopened, dropDone, hadCodes } = routeEdit;
+        const procedures = Object.fromEntries(codes.filter((c) => procListOf(c).length).map((c) => [c, routeEdit.procedures[c] ?? []]));
+        void dispatch({ type: "setRoute", visitId, stations: codes, procedures, ...(dropDone.length ? { dropDone } : {}) }, (r) => (codes.length ? (reopened ? `Added. ${r.label} is back in line.` : `Route saved. Next: ${r.label}.`) : hadCodes ? "Route deleted." : "Route saved.")).then((r) => { if (r.ok) { routeEdit = null; renderRouteEditor(); } });
         break;
       }
       case "billItem": {
@@ -6988,6 +7050,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cardVoiceTest": { const names = cardCounterNames(draft ?? state.settings); speak(announcementSpeech({ kind: "card", label: "Card 7", destination: names[Number(el.dataset.counter)] }, draft?.announceLanguage ?? state.settings.announceLanguage)); break; }
       case "cardCall": dispatch({ type: "callCard", counter: Number(el.dataset.counter) }, (r) => `${r.label} called to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]} — shown on the TV.`).then(warnIfSilent); break;
       case "cardAgain": dispatch({ type: "callCard", counter: Number(el.dataset.counter), card: Number(el.dataset.card) }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); break;
+      case "deskCardAgain": if (deskCardPick) { const card = deskCardPick; deskCardPick = null; dispatch({ type: "callCard", counter: Number(el.dataset.counter), card }, (r) => `${r.label} called again to ${cardCounterNames(state.settings)[Number(el.dataset.counter)]}.`).then(warnIfSilent); } break;
       case "deskCardCounter": deskCardCounter = Number(el.dataset.counter) === 1 ? 1 : 0; try { localStorage.setItem(DESK_CARD_KEY, String(deskCardCounter)); } catch { /* not saved */ } renderDeskCards(); break;
       case "cardMissed": dispatch({ type: "cardMissed", card: Number(el.dataset.card) }, `Card ${el.dataset.card} marked did not come.`); break;
       case "cardGive": dispatch({ type: "cardToNumber", card: Number(el.dataset.card), priority: el.dataset.prio === "1" }, (r) => `Card ${pad2(r.card)} → queue number ${r.label}. It is in Waiting to register on the Front desk.`); break;
