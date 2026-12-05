@@ -222,6 +222,13 @@ body.tv, body.tv * { cursor: none !important; }
 .tv-pick-box { background: var(--card, #fff); border-radius: 16px; padding: 20px; width: min(640px, 100%); max-height: 90vh; overflow: auto; } .tv-pick-box h2 { margin: 0 0 4px; } .tv-pick-box p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 .tv-pick-box .chips button.on { background: var(--primary, #8b6512); border-color: var(--primary, #8b6512); color: #fff; } .tv-pick-box .chips button.on span { color: #fff; }
 .clinic-only { margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.user-head, .user-row { display: grid; grid-template-columns: 30px minmax(150px, 2fr) minmax(90px, 1fr) 100px 90px 130px minmax(300px, auto); gap: 10px; align-items: center; }
+.user-head { padding: 0 10px 6px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.user-list { list-style: none; margin: 0; padding: 0; }
+.user-row { padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel, #fffdf8); } .user-row.off { opacity: .55; } .user-row.editing { background: #fff8e3; }
+.user-row .drag-handle { height: 34px; } .user-row .u-last { font-size: 13px; color: var(--muted); } .user-row .u-acts { white-space: nowrap; text-align: right; }
+.user-row label { display: grid; gap: 2px; } .user-row .u-k { font-size: 11px; color: var(--muted); font-weight: 600; } .user-row input { min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; font: inherit; min-width: 0; }
+@media (max-width: 1100px) { .user-head { display: none; } .user-row { grid-template-columns: 30px 1fr 1fr; } .user-row .u-acts { grid-column: 1 / -1; text-align: left; white-space: normal; } }
 .users-add { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr auto; gap: 8px; align-items: end; } @media (max-width: 760px) { .users-add { grid-template-columns: 1fr 1fr; } }
 .cfg-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .cfg-tabs .tools { margin-left: auto; } .cfg-tabs button { font: inherit; cursor: pointer; }
@@ -2421,7 +2428,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.8";
+const BOARD_VERSION = "2026-12-05.9";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3822,6 +3829,7 @@ function downloadQueueReport(xlsx, state, now) {
     // Put the row in its new place at once, so it does not jump back while the server saves the order.
     rows.forEach((row) => { row.classList.remove("dragging", "shifting"); row.style.transform = ""; });
     if (moved) list.insertBefore(li, others[to] ?? null);
+    if (list.dataset.dragList === "users") { if (moved) void usersMove(id, { to }); return; }
     if (moved) dispatch(moveAction(list, id, { to }));
     else update();
   }
@@ -3833,6 +3841,7 @@ function downloadQueueReport(xlsx, state, now) {
     event.preventDefault();
     const id = handle.dataset.id;
     const kind = handle.closest("[data-drag-list]").dataset.dragList;
+    if (kind === "users") { void usersMove(id, { offset: event.key === "ArrowUp" ? -1 : 1 }).then(() => document.querySelector(`[data-drag-list="users"] .drag-handle[data-id="${id}"]`)?.focus()); return; }
     void dispatch(moveAction(handle.closest("[data-drag-list]"), id, { offset: event.key === "ArrowUp" ? -1 : 1 })).then(() => document.querySelector(`[data-drag-list="${kind}"] .drag-handle[data-id="${id}"]`)?.focus());
   });
 
@@ -4704,6 +4713,15 @@ function downloadQueueReport(xlsx, state, now) {
   }
   // ---- 👥 Users (System configuration): staff accounts, made by an administrator ----
   let usersData = null;
+  let usersEditId = null;
+  /** Users: move a user to a new place in the list (dragged, or ↑ ↓ on the handle). */
+  function usersMove(id, place) {
+    const ids = usersData?.users.map((u) => u.id) ?? [];
+    const from = ids.indexOf(id);
+    const to = place.offset !== undefined ? Math.max(0, Math.min(ids.length - 1, from + place.offset)) : place.to;
+    if (from < 0 || to === from) return Promise.resolve();
+    return usersChange({ type: "move", id, to }, "Order saved.");
+  }
   const ACTIVITY_NAMES = { register: "Registered", arrive: "Issued a number", call: "Called", callReg: "Called to register", complete: "Completed", recall: "Called again", miss: "Did not respond", callBack: "Called back", callVitals: "Called for vital signs", vitalsDone: "Vital signs done", setRoute: "Changed a route", cancel: "Removed a number", updateVisit: "Changed a patient", updateSettings: "Saved System configuration", resetDay: "Cleared today's queue", moveInLine: "Moved in line", verify: "Verified a QR check-in" };
   async function mountUsers() {
     const box = $("#users");
@@ -4727,14 +4745,26 @@ function downloadQueueReport(xlsx, state, now) {
     if (!box) return;
     if (!usersData?.ok) { box.innerHTML = `<p class="empty">${esc(usersData?.error || "The users could not be loaded.")}</p>`; return; }
     const when = (at) => (at ? `${new Date(at).toDateString() === new Date().toDateString() ? "Today" : new Date(at).toLocaleDateString()} ${formatTime(at)}` : "Never");
-    const row = (u) => `<tr${u.active ? "" : ' style="opacity:.55"'}><td><b>${esc(u.name)}</b>${u.username === sync.user?.username ? ` <span class="tag">you</span>` : ""}</td><td class="mono">${esc(u.username)}</td>
-      <td><select data-users-role="${esc(u.id)}" aria-label="Role of ${esc(u.name)}"><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option><option value="staff" ${u.role === "staff" ? "selected" : ""}>Staff</option></select></td>
-      <td>${u.active ? `<span class="tag" style="background:var(--ok-bg);color:var(--ok)">Active</span>` : `<span class="tag">Disabled</span>`}</td><td style="font-size:13px;color:var(--muted)">${esc(when(u.lastSignIn))}</td>
-      <td style="white-space:nowrap"><button type="button" class="btn sm outline" data-act="usersResetPin" data-id="${esc(u.id)}">🔑 Reset PIN</button> <button type="button" class="btn sm outline" data-act="usersActive" data-id="${esc(u.id)}" data-on="${u.active ? "0" : "1"}">${u.active ? "⏸ Disable" : "▶ Enable"}</button> <button type="button" class="btn icon ghost" data-act="usersRemove" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)}">✕</button></td></tr>`;
+    // Each user is a row that can be dragged (⠿) to change the order, and edited (✎ Edit: name and username).
+    const many = usersData.users.length > 1;
+    const row = (u, i) => {
+      const editing = usersEditId === u.id;
+      return `<li data-id="${esc(u.id)}" class="user-row${u.active ? "" : " off"}${editing ? " editing" : ""}">
+        ${many && !editing ? `<button type="button" class="drag-handle" data-id="${esc(u.id)}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(u.name)}, place ${i + 1} of ${usersData.users.length}. Use the up and down arrow keys.">⠿</button>` : `<span></span>`}
+        ${editing ? `<label class="u-name"><span class="u-k">Full name</span><input type="text" id="ue-name" maxlength="60" value="${esc(u.name)}"></label><label class="u-user"><span class="u-k">Username</span><input type="text" id="ue-username" maxlength="30" autocapitalize="off" spellcheck="false" value="${esc(u.username)}"></label>`
+          : `<span class="u-name"><b>${esc(u.name)}</b>${u.username === sync.user?.username ? ` <span class="tag">you</span>` : ""}</span><span class="u-user mono">${esc(u.username)}</span>`}
+        <span class="u-role"><select data-users-role="${esc(u.id)}" aria-label="Role of ${esc(u.name)}"><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option><option value="staff" ${u.role === "staff" ? "selected" : ""}>Staff</option></select></span>
+        <span class="u-status">${u.active ? `<span class="tag" style="background:var(--ok-bg);color:var(--ok)">Active</span>` : `<span class="tag">Disabled</span>`}</span>
+        <span class="u-last">${esc(when(u.lastSignIn))}</span>
+        <span class="u-acts">${editing ? `<button type="button" class="btn sm" data-act="usersEditSave" data-id="${esc(u.id)}">💾 Save</button> <button type="button" class="btn sm ghost" data-act="usersEditCancel">Cancel</button>`
+          : `<button type="button" class="btn sm outline" data-act="usersEdit" data-id="${esc(u.id)}">✎ Edit</button> <button type="button" class="btn sm outline" data-act="usersResetPin" data-id="${esc(u.id)}">🔑 Reset PIN</button> <button type="button" class="btn sm outline" data-act="usersActive" data-id="${esc(u.id)}" data-on="${u.active ? "0" : "1"}">${u.active ? "⏸ Disable" : "▶ Enable"}</button> <button type="button" class="btn icon ghost" data-act="usersRemove" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)}">✕</button>`}</span></li>`;
+    };
     const activity = usersData.activity ?? [];
     box.innerHTML = `
       <section class="panel"><div class="panel-h"><div><h2>👥 Users</h2><p>Only people listed here can open the front desk, stations and System configuration. <b>Admin</b>: everything, including users and System configuration (no configuration PIN). <b>Staff</b>: front desk and stations.</p></div></div>
-      <div class="panel-b"><div class="table-wrap"><table class="set-table"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>${usersData.users.map(row).join("")}</tbody></table></div>
+      <div class="panel-b"><div class="user-head"><span></span><span>Name</span><span>Username</span><span>Role</span><span>Status</span><span>Last sign-in</span><span></span></div>
+        <ul class="user-list" data-drag-list="users">${usersData.users.map(row).join("")}</ul>
+        <p class="note" style="margin:8px 0 0">Drag ⠿ to put the users in the order you want. ✎ Edit changes a name or username; the person signs in with the new username from then on.</p>
         <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><h3 style="margin:0 0 8px;font-size:15px">＋ Add a user</h3>
         <div class="users-add"><label class="field">Full name<input type="text" id="user-name" maxlength="60" placeholder="e.g. Maria Santos"></label><label class="field">Username<input type="text" id="user-username" maxlength="30" autocapitalize="off" spellcheck="false" placeholder="e.g. maria"></label><label class="field">PIN (4–8 digits)<input type="password" id="user-pin" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label class="field">Role<select id="user-role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label><button type="button" class="btn" data-act="usersAdd">Add user</button></div>
         <p class="yt-hint ${message.startsWith("✓") ? "ok" : "err"}" id="users-msg" role="alert" style="margin-top:8px">${esc(message)}</p></div>
@@ -7000,6 +7030,18 @@ function downloadQueueReport(xlsx, state, now) {
       }
       case "signOut": void signOut(); break;
       case "usersAdd": void usersAdd(); break;
+      case "usersEdit": usersEditId = id; renderUsers(); $("#ue-name")?.focus(); break;
+      case "usersEditCancel": usersEditId = null; renderUsers(); break;
+      case "usersEditSave": {
+        const name = $("#ue-name").value.trim(), username = $("#ue-username").value.trim().toLowerCase();
+        const before = usersData.users.find((u) => u.id === id);
+        void usersChange({ type: "update", id, name, username }, before && before.username !== username ? `Saved. ${name} now signs in as ${username}.` : "Saved.").then(() => {
+          // Not saved (e.g. the username is taken): keep what was typed so it can be fixed.
+          if ($("#users-msg")?.classList.contains("err")) { if ($("#ue-name")) { $("#ue-name").value = name; $("#ue-username").value = username; } return; }
+          usersEditId = null; renderUsers($("#users-msg")?.textContent ?? "");
+        });
+        break;
+      }
       case "usersRole": break;
       case "usersActive": void usersChange({ type: "update", id, active: el.dataset.on === "1" }); break;
       case "usersResetPin": { const pin = prompt("New PIN for this user (4 to 8 digits). Tell it to the person; they can sign in with it right away."); if (pin !== null) void usersChange({ type: "resetPin", id, pin: pin.trim() }, "PIN changed."); break; }
