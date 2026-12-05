@@ -643,6 +643,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
       ...(clean(raw.group, 40) ? { group: clean(raw.group, 40) } : {}),
       ...(typeof raw.vitals === "boolean" ? { vitals: raw.vitals } : {}),
       ...(Array.isArray(raw.procedures) ? { procedures: cleanProcedures(raw.procedures, 40) } : {}),
+      ...(Array.isArray(raw.charges) ? { charges: cleanProcedures(raw.charges, 20) } : {}),
     });
   }
   if (!stations.length) return "Add at least one station.";
@@ -1103,7 +1104,7 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
         if (!station?.active) return fail("Choose an available station to send the patient to.");
         if (visit.steps.length >= MAX_STEPS) return fail(`A visit can have at most ${MAX_STEPS} services.`);
       }
-      const billing = cleanBilling(action.billing);
+      const billing = cleanBilling(action.billing, chargesOf(findStation(state, currentStep(visit)!.station)));
       if (billing) currentStep(visit)!.billing = billing;
       finishStep(visit, now, action.sendTo);
       const next = currentStep(visit);
@@ -1287,9 +1288,13 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
 /** Items a doctor can mark for payment at the cashier, besides the professional fee. */
 export const BILLING_ITEMS = ["Admin fee", "Clearance", "Medical certificate", "Additional procedure"];
 
-function cleanBilling(input: Billing | undefined): Billing | null {
+/** 💳 The charges a station ticks before the Cashier, until the clinic changes them in System configuration → Stations. */
+export const DEFAULT_CHARGES: Record<string, string[]> = { PE: ["Pedia echo", "Pedia consult", "Fetal echo"] };
+export const chargesOf = (station: Station | undefined): string[] => (station ? station.charges ?? DEFAULT_CHARGES[station.code] ?? [] : []);
+
+function cleanBilling(input: Billing | undefined, charges: string[] = []): Billing | null {
   if (!input || (input.fee !== "pf" && input.fee !== "none")) return null;
-  const items = Array.isArray(input.items) ? input.items.map((item) => clean(item, 40)).filter((item) => BILLING_ITEMS.includes(item)) : [];
+  const items = Array.isArray(input.items) ? input.items.map((item) => clean(item, 60)).filter((item) => BILLING_ITEMS.includes(item) || charges.includes(item)) : [];
   const note = clean(input.note, 300);
   return { fee: input.fee, items: [...new Set(items)], ...(note ? { note } : {}) };
 }
