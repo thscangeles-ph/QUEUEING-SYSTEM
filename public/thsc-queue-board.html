@@ -695,6 +695,17 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
 @keyframes queued-blink-badge { 50% { background: #b4233c; color: #fff; } }
 .sound-btn.nag { left: 50%; right: auto; bottom: 12vh; transform: translateX(-50%); max-width: 80vw; background: #b4233c; color: #fff; font-size: 2vw; padding: 2vh 3vw; animation: nag-pulse 1.4s ease-in-out infinite; }
 @keyframes nag-pulse { 50% { box-shadow: 0 0 0 1.2vw rgba(180,35,60,.35); } }
+.sc-strip { background: #eef4fc; border: 1px solid #c4d6ee; border-left: 6px solid #2d5d9a; border-radius: 14px; padding: 12px 16px; margin: 0 0 16px; box-shadow: 0 6px 18px rgba(45,93,154,.12); animation: sc-in .3s ease-out; }
+@keyframes sc-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.sc-strip-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .sc-strip-h h2 { margin: 0; font-size: 17px; color: #1f4a80; } .sc-strip-h h2 small { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+.sc-strip-btns { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.sc-strip ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.sc-strip li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: start; background: #fff; border: 1px solid #d6e2f2; border-radius: 10px; padding: 8px 10px; }
+.sc-strip p { margin: 0; } .sc-s-time { font-size: 13px; font-weight: 700; color: #2d5d9a; padding-top: 2px; } .sc-s-from { font-size: 13px; color: var(--muted); } .sc-s-from b { color: var(--ink); }
+.sc-s-pt { margin-left: 4px; background: #e6eefa; color: #1f4a80; } .sc-s-txt { font-size: 15px; margin-top: 2px !important; overflow-wrap: anywhere; } .sc-s-fl { font-size: 13px; color: var(--muted); margin-top: 2px !important; overflow-wrap: anywhere; }
+.sc-s-act { display: flex; gap: 4px; } .sc-s-more { font-size: 13px; color: var(--muted); margin-top: 6px !important; }
+.sc-strip .linkish { background: none; border: 0; padding: 0; color: #2d5d9a; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .sc-strip li { grid-template-columns: minmax(0,1fr); } .sc-strip-btns { margin-left: 0; } }
 .sync-banner { background: var(--bad-bg); color: var(--bad); border: 1px solid #f3cdd4; border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 600; line-height: 1.5; margin: 0 0 16px; }
 .sync-result { border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 600; line-height: 1.5; margin: 0; } .sync-result.ok { background: var(--ok-bg); color: var(--ok); } .sync-result.err { background: var(--bad-bg); color: var(--bad); }
 .wrap a { color: var(--primary); font-weight: 600; }
@@ -2455,7 +2466,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.10";
+const BOARD_VERSION = "2026-12-05.11";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3468,6 +3479,10 @@ function downloadQueueReport(xlsx, state, now) {
     if (scOpen) renderStaffChat(false);
   }
   setInterval(() => { void refreshStaffChat(); }, 5000);
+  let scScrollTick = 0;
+  const scOnScroll = () => { if (!scPop.length || scScrollTick) return; scScrollTick = requestAnimationFrame(() => { scScrollTick = 0; renderStaffPop(); }); };
+  window.addEventListener("scroll", scOnScroll, { passive: true });
+  window.addEventListener("resize", scOnScroll);
   /** The 📨 Staff messages button in the top bar, red with the number of new messages for this screen. */
   function showStaffChatBadge() {
     const badge = $(".sc-badge");
@@ -3476,6 +3491,24 @@ function downloadQueueReport(xlsx, state, now) {
     const unread = scData ? scData.messages.filter((m) => scUnread(m)).length : 0;
     badge.classList.toggle("new", unread > 0);
     badge.textContent = `📨 Staff messages${unread ? ` · ${unread} new` : ""}`;
+    renderStaffStrip();
+  }
+  /** On the page itself (front desk and stations): the new messages for this screen, until they are opened or marked read. */
+  function renderStaffStrip() {
+    const strip = $("#sc-strip");
+    if (!strip) return;
+    const place = scOn() && scData ? scPlace() : null;
+    const list = place ? scData.messages.filter((m) => scUnread(m, place)).slice().reverse() : [];
+    strip.classList.toggle("hidden", !list.length);
+    if (!list.length) { strip.innerHTML = ""; return; }
+    const shown = list.slice(0, 3);
+    strip.innerHTML = `<div class="sc-strip-h"><h2>📨 ${list.length} new staff message${list.length === 1 ? "" : "s"} <small>for ${esc(place.name)}</small></h2>
+      <div class="sc-strip-btns"><button type="button" class="btn sm gold" data-act="openStaffChat">Open messages</button><button type="button" class="btn sm outline" data-act="scMarkRead" title="Mark them read without opening">✓ Mark all read</button></div></div>
+      <ul>${shown.map((m) => `<li><span class="sc-s-time mono">${formatTime(m.at)}</span>
+        <div class="sc-s-body"><p class="sc-s-from"><b>${esc(m.from.name)}</b> · ${esc(m.from.placeName)} → ${esc(m.toName)}${m.label ? ` <span class="tag sc-s-pt">🎫 <b class="mono">${esc(m.label)}</b> ${esc(m.patient ?? "")}</span>` : ""}</p>
+        ${m.text ? `<p class="sc-s-txt">${esc(m.text.length > 160 ? `${m.text.slice(0, 160)}…` : m.text)}</p>` : ""}${m.files.length ? `<p class="sc-s-fl">📎 ${m.files.map((f) => `${scIcon(f.type)} ${esc(f.name)}`).join(" · ")}</p>` : ""}</div>
+        <div class="sc-s-act"><button type="button" class="btn sm" data-act="openStaffChat" data-id="${m.id}">Open</button><button type="button" class="btn sm ghost" data-act="scMarkRead" data-id="${m.id}" title="Mark read">✓</button></div></li>`).join("")}</ul>
+      ${list.length > shown.length ? `<p class="sc-s-more">+ ${list.length - shown.length} more — <button type="button" class="linkish" data-act="openStaffChat">open messages</button></p>` : ""}`;
   }
   /** A card at the bottom left for each new message, until it is opened or closed. */
   function renderStaffPop() {
@@ -3483,6 +3516,10 @@ function downloadQueueReport(xlsx, state, now) {
     if (!box) { box = document.createElement("div"); box.id = "sc-pop"; box.className = "sc-pop"; box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
     const list = scOn() && !scOpen ? scPop.map((id) => scData?.messages.find((m) => m.id === id)).filter((m) => m && scUnread(m)) : [];
     scPop = list.map((m) => m.id);
+    // While the 📨 strip at the top of the page is on screen, it already shows them: the cards wait until it is scrolled away.
+    const strip = $("#sc-strip");
+    const rect = strip && !strip.classList.contains("hidden") ? strip.getBoundingClientRect() : null;
+    box.style.display = rect && rect.bottom > 60 && rect.top < window.innerHeight ? "none" : "";
     box.innerHTML = list.map((m) => `<div class="sc-card" role="status"><button type="button" class="np-x" data-act="scPopClose" data-id="${m.id}" aria-label="Close">✕</button>
       <p class="sc-h">📨 New staff message<small>${formatTime(m.at)}</small></p>
       <p class="sc-from">From <b>${esc(m.from.name)}</b> · ${esc(m.from.placeName)} → ${esc(m.toName)}</p>
@@ -3779,7 +3816,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <nav class="nav">${nav.map(link).join("")}${isAdmin() ? link(["config", "#config", "⚙ System configuration"]) : ""}</nav>
       </div></header>
-      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div>`;
+      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><section class="sc-strip hidden" id="sc-strip" aria-live="polite" aria-label="New staff messages"></section><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div>`;
     showInbox();
     void refreshInbox();
     showStaffChatBadge();
@@ -7267,6 +7304,15 @@ function downloadQueueReport(xlsx, state, now) {
       case "closeStaffChatBg": if (event.target === el) { scOpen = false; renderStaffChat(true); } break;
       case "scTab": scTab = el.dataset.tab === "all" ? "all" : "mine"; scVisit = null; renderStaffChat(false); break;
       case "scPopClose": scPop = scPop.filter((x) => x !== el.dataset.id); renderStaffPop(); break;
+      case "scMarkRead": {
+        const place = scPlace();
+        const ids = (scData?.messages ?? []).filter((m) => scUnread(m, place) && (!el.dataset.id || m.id === el.dataset.id)).map((m) => m.id);
+        if (!ids.length) break;
+        for (const m of scData.messages) if (ids.includes(m.id)) m.readBy.push(place.key);
+        showStaffChatBadge(); renderStaffPop();
+        void scRequest("POST", { type: "read", place: place.key, ids });
+        break;
+      }
       case "scUnattach": scDraft.files.splice(Number(el.dataset.index), 1); renderScFiles(); break;
       case "scFile": void scOpenFile(el.dataset.id); break;
       case "scDelete": if (confirm("Remove this message and its files for everyone?")) void scRequest("POST", { type: "delete", id: el.dataset.id }).then((r) => { if (!r.ok) toast(r.error || "Not removed.", true); else { toast("Message removed."); void refreshStaffChat(); } }); break;
