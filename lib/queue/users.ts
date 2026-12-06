@@ -1,14 +1,16 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { cleanAccess } from "./access";
 import { clinicDay } from "./reducer";
 import { getBackend, staffPinOk } from "./server-store";
 
 // Staff accounts: each person signs in with their own username and PIN, made by an administrator (System configuration →
 // Users). Admins can do everything, including users and System configuration (no configuration PIN needed); staff use
-// the front desk and stations. Until the first administrator is made, the old shared staff PIN (QUEUE_STAFF_PIN) works.
+// the front desk and stations; a co-admin also opens only the parts of System configuration an administrator gave them
+// (access, see access.ts). Until the first administrator is made, the old shared staff PIN (QUEUE_STAFF_PIN) works.
 // A signed-in screen sends "session:<token>" in the same x-queue-pin header the staff PIN used.
 
-export type Role = "admin" | "staff";
-export type User = { id: string; name: string; username: string; role: Role; active: boolean; pin: { salt: string; hash: string }; createdAt: number; lastSignIn: number | null };
+export type Role = "admin" | "coadmin" | "staff";
+export type User = { id: string; name: string; username: string; role: Role; active: boolean; pin: { salt: string; hash: string }; createdAt: number; lastSignIn: number | null; access?: string[] };
 export type PublicUser = Omit<User, "pin">;
 type Session = { token: string; userId: string; createdAt: number; expiresAt: number };
 type Store = { users: User[]; sessions: Session[] };
@@ -51,7 +53,8 @@ const pinMatches = (pin: string, saved: User["pin"]) => {
   const stored = Buffer.from(saved.hash, "hex");
   return stored.length === given.length && timingSafeEqual(stored, given);
 };
-const publicUser = (user: User): PublicUser => ({ id: user.id, name: user.name, username: user.username, role: user.role, active: user.active, createdAt: user.createdAt, lastSignIn: user.lastSignIn });
+const publicUser = (user: User): PublicUser => ({ id: user.id, name: user.name, username: user.username, role: user.role, active: user.active, createdAt: user.createdAt, lastSignIn: user.lastSignIn, ...(user.role === "coadmin" ? { access: cleanAccess(user.access) } : {}) });
+const roleOf = (value: unknown, fallback: Role): Role => (value === "admin" || value === "coadmin" || value === "staff" ? value : fallback);
 const clean = (value: unknown, max: number) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const usernameOf = (value: unknown) => clean(value, 30).toLowerCase();
 
@@ -131,20 +134,21 @@ export async function setupAdmin(input: { name?: unknown; username?: unknown; pi
   });
 }
 
-function addTo(store: Store, input: { name?: unknown; username?: unknown; pin?: unknown; role?: unknown }): { error: string } | { ok: true } {
+function addTo(store: Store, input: { name?: unknown; username?: unknown; pin?: unknown; role?: unknown; access?: unknown }): { error: string } | { ok: true } {
   const name = clean(input.name, 60);
   const username = usernameOf(input.username);
   const pin = String(input.pin ?? "").trim();
   const error = problem(name, username, pin, store.users);
   if (error) return { error };
-  store.users.push({ id: randomBytes(8).toString("hex"), name, username, role: input.role === "admin" ? "admin" : "staff", active: true, pin: hashPin(pin), createdAt: Date.now(), lastSignIn: null });
+  const role = roleOf(input.role, "staff");
+  store.users.push({ id: randomBytes(8).toString("hex"), name, username, role, active: true, pin: hashPin(pin), createdAt: Date.now(), lastSignIn: null, ...(role === "coadmin" ? { access: cleanAccess(input.access) } : {}) });
   return { ok: true };
 }
 
 const lastAdmin = (store: Store, id: string) => !store.users.some((user) => user.id !== id && user.active && user.role === "admin");
 
 /** An administrator's change to the accounts. */
-export function manageUsers(action: { type?: unknown; id?: unknown; name?: unknown; username?: unknown; pin?: unknown; role?: unknown; active?: unknown; to?: unknown }): Promise<{ error: string } | { ok: true }> {
+export function manageUsers(action: { type?: unknown; id?: unknown; name?: unknown; username?: unknown; pin?: unknown; role?: unknown; active?: unknown; to?: unknown; access?: unknown }): Promise<{ error: string } | { ok: true }> {
   return change((store) => {
     if (action.type === "add") return addTo(store, action);
     const user = store.users.find((item) => item.id === action.id);
@@ -158,7 +162,7 @@ export function manageUsers(action: { type?: unknown; id?: unknown; name?: unkno
       return { ok: true };
     }
     if (action.type === "update") {
-      const role: Role = action.role === "admin" ? "admin" : action.role === "staff" ? "staff" : user.role;
+      const role = roleOf(action.role, user.role);
       const active = typeof action.active === "boolean" ? action.active : user.active;
       if (user.role === "admin" && user.active && (role !== "admin" || !active) && lastAdmin(store, user.id)) return { error: "Keep at least one active administrator." };
       const name = action.name === undefined ? user.name : clean(action.name, 60);
@@ -171,6 +175,9 @@ export function manageUsers(action: { type?: unknown; id?: unknown; name?: unkno
         memory.failures.delete(user.username);
       }
       Object.assign(user, { role, active, name, username });
+      // 🔑 A co-admin's parts of System configuration; other roles keep none.
+      if (role === "coadmin") user.access = action.access === undefined ? cleanAccess(user.access) : cleanAccess(action.access);
+      else delete user.access;
       if (!active) store.sessions = store.sessions.filter((session) => session.userId !== user.id);
       return { ok: true };
     }

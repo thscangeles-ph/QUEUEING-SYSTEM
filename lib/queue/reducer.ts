@@ -1,4 +1,5 @@
 import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, CardBox, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
+import { accessKeys } from "./access";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
@@ -685,14 +686,14 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
 }
 
 export const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";
-const withoutVideoSound = (settings: Settings) => JSON.stringify({ ...settings, videoSound: undefined, videoVolume: undefined });
 
 /**
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
  * Returns a new state; the input is never mutated.
  */
 /** configOk: the server already knows whether this person may change System configuration (staff accounts). */
-export type ActionOptions = { configOk?: boolean };
+/** access: a co-admin's parts of System configuration (access.ts); they may change only the settings of those parts. */
+export type ActionOptions = { configOk?: boolean; access?: string[] };
 export function applyAction(previous: QueueState | null | undefined, action: QueueAction, now: number, options: ActionOptions = {}): { state: QueueState; result: ActionResult } {
   const base = ensureDay(previous, now);
   const state = structuredClone(base);
@@ -780,7 +781,7 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       return { ok: true };
     }
     case "resetCards": {
-      if (!configAllowed(action.configPin)) return fail(CONFIG_PIN_NEEDED);
+      if (!configAllowed(action.configPin) && !options.access?.includes("cards")) return fail(CONFIG_PIN_NEEDED);
       // Patients who already got a queue number keep it; only the cards of that box start again at 01.
       const box = cardBoxOf(action.box);
       state.cards = state.cards.filter((card) => cardBoxOf(card.box) !== box);
@@ -1269,16 +1270,22 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
     case "updateSettings": {
       const settings = sanitizeSettings(action.settings, state.settings);
       if (typeof settings === "string") return fail(settings);
-      // Without the configuration PIN, only the video's sound and volume may change (the front desk's TV sound control).
+      // Without the configuration PIN, only the video's sound and volume may change (the front desk's TV sound control),
+      // and a co-admin also the settings of the parts given to them.
       if (!configAllowed(action.configPin)) {
         const before = sanitizeSettings(state.settings, state.settings);
-        if (typeof before === "string" || withoutVideoSound(before) !== withoutVideoSound(settings)) return fail(CONFIG_PIN_NEEDED);
+        if (typeof before === "string") return fail(CONFIG_PIN_NEEDED);
+        const allowed = accessKeys(options.access);
+        allowed.add("videoSound").add("videoVolume");
+        const keys = new Set([...Object.keys(before), ...Object.keys(settings)]);
+        const changed = [...keys].filter((key) => JSON.stringify((before as Record<string, unknown>)[key]) !== JSON.stringify((settings as Record<string, unknown>)[key]));
+        if (changed.some((key) => !allowed.has(key))) return fail(CONFIG_PIN_NEEDED);
       }
       state.settings = settings;
       return { ok: true };
     }
     case "resetDay":
-      if (!configAllowed(action.configPin)) return fail(CONFIG_PIN_NEEDED);
+      if (!configAllowed(action.configPin) && !options.access?.includes("clearQueue")) return fail(CONFIG_PIN_NEEDED);
       // Pre-registered Clinic 1–3 and Procedures patients who have not arrived yet are kept (e.g. tomorrow's schedule).
       Object.assign(state, freshQueue(state, now));
       return { ok: true };

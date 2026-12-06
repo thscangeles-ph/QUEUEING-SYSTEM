@@ -14,7 +14,7 @@ const HEADERS = { ...CORS, "Cache-Control": "no-store" };
 const json = (body: Record<string, unknown>, status = 200) => Response.json({ ...body, now: Date.now() }, { status, headers: HEADERS });
 const view = (state: QueueState, staff: boolean) => (staff ? withoutSecrets(state) : publicView(state));
 // users: staff sign in with their own accounts; user: who is signed in on this screen.
-const who = (user: PublicUser | null, usersOn: boolean) => ({ users: usersOn, user: user ? { name: user.name, username: user.username, role: user.role } : null });
+const who = (user: PublicUser | null, usersOn: boolean) => ({ users: usersOn, user: user ? { name: user.name, username: user.username, role: user.role, ...(user.role === "coadmin" ? { access: user.access ?? [] } : {}) } : null });
 const misconfigured = () => json({ mode: "server", error: "Shared queue storage is set up but QUEUE_STAFF_PIN is missing. Add it to the environment variables and redeploy." }, 500);
 
 export function OPTIONS() {
@@ -47,8 +47,9 @@ export async function POST(request: Request) {
   }
   if (!action || typeof action.type !== "string") return json({ error: "Invalid request." }, 400);
   if (!staff && !PUBLIC_ACTIONS.includes(action.type)) return json({ error: usersOn ? "Sign in first." : "Staff PIN required." }, 401);
-  // With staff accounts, only administrators change System configuration (no configuration PIN).
-  const options = usersOn ? { configOk: user?.role === "admin" } : {};
+  // With staff accounts, only administrators change System configuration (no configuration PIN);
+  // a co-admin changes only the parts an administrator gave them.
+  const options = usersOn ? { configOk: user?.role === "admin", ...(user?.role === "coadmin" ? { access: user.access ?? [] } : {}) } : {};
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const stored = await backend.load();
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
     const { state, result } = applyAction(stored.state, action, now, options);
     if (!result.ok) {
       // With staff accounts there is no configuration PIN: say who may change it instead.
-      const shown = usersOn && result.error === CONFIG_PIN_NEEDED ? { ok: false as const, error: "Only an administrator can change System configuration." } : result;
+      const shown = usersOn && result.error === CONFIG_PIN_NEEDED ? { ok: false as const, error: user?.role === "coadmin" ? "That part of System configuration was not given to you. Ask an administrator." : "Only an administrator can change System configuration." } : result;
       return json({ mode: "server", staff, ...who(user, usersOn), version: stored.version, result: shown, state: view(state, staff) }, 422);
     }
     if (READ_ONLY_ACTIONS.includes(action.type)) return json({ mode: "server", staff, ...who(user, usersOn), version: stored.version, result });
