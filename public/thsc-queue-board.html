@@ -143,7 +143,15 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 a.btn { text-decoration: none; }
 .cfg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .cfg-head h1 { margin: 4px 0 4px; font-size: 24px; } .cfg-head p { margin: 0 0 16px; color: var(--muted); }
-.cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
+.cfg-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+/* System configuration: a list of parts; a part opens when its title is clicked. */
+.cfg-sec > .panel-h { cursor: pointer; user-select: none; align-items: center; flex-wrap: nowrap; transition: background .15s; }
+.cfg-sec > .panel-h:hover { background: #fff8e6; } .cfg-sec > .panel-h:focus-visible { outline: 3px solid var(--gold-2); outline-offset: -3px; }
+.cfg-sec > .panel-h .cfg-chev { margin-left: auto; flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #f4ecd8; color: #5c4b2d; font-size: 22px; font-weight: 700; line-height: 1; transition: transform .2s; }
+.cfg-sec.open > .panel-h .cfg-chev { transform: rotate(90deg); }
+.cfg-sec:not(.open) > :not(.panel-h) { display: none !important; }
+.cfg-sec:not(.open) > .panel-h { border-bottom: 0; } .cfg-sec:not(.open) > .panel-h p { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.cfg-sec.open { box-shadow: 0 8px 24px rgba(47,40,28,.10); }
 .cfg-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
 .cfg-row span { color: var(--muted); } .cfg-row b { text-align: right; } .cfg-row small { color: var(--muted); font-weight: 500; }
 .tag-grid { display: grid; gap: 6px; } .tag-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 90px; gap: 10px; align-items: center; font-size: 13px; font-weight: 600; color: #514838; }
@@ -2485,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-06.1";
+const BOARD_VERSION = "2026-12-06.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5149,7 +5157,7 @@ function downloadQueueReport(xlsx, state, now) {
     const services = [["consultation", "Consultation"], ["procedure", "Procedure"], ["laboratory", "Laboratory"], ["imaging", "Imaging"], ["cashier", "Cashier"], ["hmo", "HMO desk"], ["other", "Other"]];
     const volume = videoVolumeOf(draft);
     box.innerHTML = `
-      <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${isAdmin() ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
+      <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${isAdmin() ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="cfgAll">▾ Open all</button><button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
       <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div></div>
         <div class="panel-b">
           <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult)">💳 Charges</th><th></th></tr></thead><tbody>
@@ -5403,6 +5411,32 @@ function downloadQueueReport(xlsx, state, now) {
     showVoiceHint();
     renderConfigStatus();
     renderDisplayConnection();
+    cfgCollapse(box);
+  }
+  /** System configuration is a list of its parts: only a part that is clicked opens (it stays open while the page is redrawn). */
+  const cfgOpen = new Set();
+  function cfgCollapse(root) {
+    root.querySelectorAll("section.panel").forEach((panel) => {
+      if (panel.parentElement.closest("section.panel")) return;
+      const head = panel.querySelector(":scope > .panel-h");
+      const key = head?.querySelector("h2")?.textContent.trim();
+      if (!key) return;
+      const open = cfgOpen.has(key);
+      panel.classList.add("cfg-sec");
+      panel.classList.toggle("open", open);
+      panel.dataset.cfgKey = key;
+      head.dataset.act = "cfgToggle";
+      head.setAttribute("aria-expanded", String(open));
+      if (!head.querySelector(".cfg-chev")) {
+        head.tabIndex = 0;
+        head.setAttribute("role", "button");
+        head.insertAdjacentHTML("beforeend", `<span class="cfg-chev" aria-hidden="true">›</span>`);
+        head.addEventListener("keydown", (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === head) { event.preventDefault(); head.click(); } });
+      }
+    });
+    const all = [...root.querySelectorAll(".cfg-sec")];
+    const toggleAll = root.querySelector("[data-act='cfgAll']");
+    if (toggleAll) { const allOpen = all.length > 0 && all.every((panel) => panel.classList.contains("open")); toggleAll.dataset.open = allOpen ? "0" : "1"; toggleAll.textContent = allOpen ? "▸ Close all" : "▾ Open all"; }
   }
 
   // ---- Display connection: the server's Wi-Fi or LAN cable address for the TV and other screens ----
@@ -7549,6 +7583,21 @@ function downloadQueueReport(xlsx, state, now) {
       case "verify": dispatch({ type: "verify", visitId: id }, "Check-in verified."); break;
       case "downloadTvFile": downloadTvFile(el.dataset.url, el.dataset.conn, el.dataset.tv); break;
       case "copyText": { const text = el.dataset.text; navigator.clipboard?.writeText(text).then(() => toast("Copied."), () => window.prompt("Copy this address:", text)) ?? window.prompt("Copy this address:", text); break; }
+      case "cfgToggle": {
+        const panel = el.closest(".cfg-sec");
+        const key = panel?.dataset.cfgKey;
+        if (!key) break;
+        if (cfgOpen.has(key)) cfgOpen.delete(key); else cfgOpen.add(key);
+        cfgCollapse(panel.closest("#main") ?? document);
+        break;
+      }
+      case "cfgAll": {
+        const root = el.closest("#main") ?? document;
+        const keys = [...root.querySelectorAll(".cfg-sec")].map((panel) => panel.dataset.cfgKey);
+        if (el.dataset.open === "1") keys.forEach((key) => cfgOpen.add(key)); else cfgOpen.clear();
+        cfgCollapse(root);
+        break;
+      }
       case "discardSettings": if (confirm("Discard the changes you have not saved?")) { resetDraft(); renderSettings(); } break;
       case "addStandard": {
         const old = oldProcedureStation();
