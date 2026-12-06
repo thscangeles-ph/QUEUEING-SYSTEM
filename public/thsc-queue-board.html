@@ -318,6 +318,7 @@ tr.cancelled td { opacity: .55; }
 .sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(47,40,28,.18); max-height: 340px; overflow-y: auto; padding: 4px; }
 .sugg .sg { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 9px; padding: 7px 10px; font: inherit; cursor: pointer; } .sugg .sg:hover, .sugg .sg.on { background: #fff4d6; }
 .sugg .sg b { display: block; font-size: 14px; } .sugg .sg span { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; } .sugg .sg em { font-style: normal; color: var(--primary); font-weight: 700; }
+.doc-pick { margin-bottom: 0; font-weight: 400; } .doc-pick .sugg { max-height: 300px; } .sugg .doc-save b { color: var(--primary); } .sugg .doc-empty { margin: 4px 10px 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .sugg .sg-k { margin: 2px 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .pre-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); } .pre-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; } .pre-row > .btn { margin-left: auto; } .pre-form label { font-size: 13px; font-weight: 700; white-space: nowrap; } .pre-form input { flex: 1; width: 70px; min-width: 60px; font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; }
 @media (max-width: 900px) { .pp-grid { grid-template-columns: 1fr; } }
@@ -1328,6 +1329,8 @@ function nextNumber(state, numbering) {
 const SHARED_NUMBERING = { P1: ["P1", "S1"], S1: ["P1", "S1"], P2: ["P2", "S2"], S2: ["P2", "S2"], P3: ["P3", "S3"], S3: ["P3", "S3"] };
 const sharedGroups = (group) => SHARED_NUMBERING[group] ?? [group];
 /** A list of procedures: trimmed, no blanks or repeats, at most `max`. */
+/** 🩺 At most this many saved doctors. */
+const MAX_PHYSICIANS = 300;
 function cleanProcedures(list, max) {
     if (!Array.isArray(list))
         return [];
@@ -1618,7 +1621,7 @@ function sanitizeSettings(input) {
     const hmoCardCount = Math.round(Number(input.hmoCardCount ?? DEFAULT_SETTINGS.hmoCardCount));
     if (!Number.isFinite(hmoCardCount) || hmoCardCount < 1 || hmoCardCount > 300)
         return "HMO laminated cards must be between 1 and 300.";
-    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", hmoCardsOn: Boolean(input.hmoCardsOn), hmoCardCount, hmoCardCounters: cardCounterNames(input, "H"), hmoCardLabel: clean(input.hmoCardLabel, 40) || "HMO card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout) };
+    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", hmoCardsOn: Boolean(input.hmoCardsOn), hmoCardCount, hmoCardCounters: cardCounterNames(input, "H"), hmoCardLabel: clean(input.hmoCardLabel, 40) || "HMO card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout), ...(cleanProcedures(input.physicians, MAX_PHYSICIANS).length ? { physicians: cleanProcedures(input.physicians, MAX_PHYSICIANS) } : {}) };
 }
 /**
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
@@ -1951,6 +1954,18 @@ function run(state, action, now) {
             if (!visit)
                 return fail("Patient not found.");
             visit.verified = true;
+            return { ok: true };
+        }
+        case "savePhysician": {
+            const name = clean(action.name, 80);
+            if (name.length < 2)
+                return fail("Type the doctor's name.");
+            const list = state.settings.physicians ?? [];
+            if (list.some((item) => item.toLowerCase() === name.toLowerCase()))
+                return { ok: true };
+            if (list.length >= MAX_PHYSICIANS)
+                return fail(`The doctors list is full (${MAX_PHYSICIANS}). Remove some in System configuration.`);
+            state.settings.physicians = [...list, name].sort((a, b) => a.localeCompare(b));
             return { ok: true };
         }
         case "updateVisit": {
@@ -2348,7 +2363,7 @@ function slipWidthOf(value) {
 const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";
 const withoutVideoSound = (settings) => JSON.stringify({ ...settings, videoSound: undefined, videoVolume: undefined });
 function publicView(state) {
-    return { ...state, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
+    return { ...state, settings: { ...state.settings, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
 }
 /** What the patient has to pay at the cashier, from the doctors' choices: e.g. ["Professional fee (Consultation 1)", "Clearance"]. */
 function payItems(state, visit) {
@@ -2470,7 +2485,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-05.14";
+const BOARD_VERSION = "2026-12-06.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4491,6 +4506,7 @@ function downloadQueueReport(xlsx, state, now) {
     [["#reg-bday-day", "bdayDay"], ["#reg-bday-month", "bdayMonth"], ["#reg-bday-year", "bdayYear"]].forEach(([sel, key]) => $(sel).addEventListener(sel === "#reg-bday-year" ? "input" : "change", (e) => { form[key] = e.target.value; syncBirthday(); }));
     $("#reg-age").addEventListener("input", (e) => { form.age = e.target.value; });
     $("#reg-physician").addEventListener("input", (e) => { form.physician = e.target.value; });
+    attachDoctorPicker($("#reg-physician"));
     syncBirthday();
     if ($("#reg-hmo")) {
       $("#reg-hmo").value = form.hmo; $("#reg-loa").value = form.loa;
@@ -5162,6 +5178,8 @@ function downloadQueueReport(xlsx, state, now) {
             <label class="field">TV display message<em>Scrolls along the bottom of the lobby TV.</em><input type="text" maxlength="240" value="${esc(draft.ticker)}" data-set="ticker"></label>
             <label class="field">Vital signs area<em>Where clinic patients go when a clinic calls them for vital signs (read on the TV), e.g. Vital Signs or Triage.</em><input type="text" maxlength="60" value="${esc(draft.vitalsPlace ?? "")}" placeholder="Vital Signs" data-set="vitalsPlace"></label>
           </div></section>
+        <section class="panel"><div class="panel-h"><div><h2>🩺 Doctors</h2><p>The list staff pick from as they type the <b>Requesting physician</b> at registration and in ✎ Edit details. Staff add new ones with ＋ Save there; fix or remove them here.</p></div></div>
+          <div class="panel-b"><label class="field">Saved doctors · ${(draft.physicians ?? []).length}<em>One per line, e.g. Dr. Ana Cruz.</em><textarea data-doctors rows="8" style="width:100%">${esc((draft.physicians ?? []).join("\n"))}</textarea></label></div></section>
         <section class="panel"><div class="panel-h"><div><h2>⏱ Estimated waiting time</h2><p>Shown on the patient's phone (QR check-in): "About 30 min". Set the minutes per patient, or leave empty to use today's pace (automatic).</p></div></div>
           <div class="panel-b" style="display:grid;gap:12px">
             <div class="wait-row"><label class="field">🩺 Consultation<em>Clinics (Consultation 1–3)</em><span class="wait-in"><input type="number" min="1" max="180" step="1" inputmode="numeric" value="${esc(draft.waitMinutes?.consultation ?? "")}" placeholder="Auto" data-wait="consultation"><b>min per patient</b></span></label>
@@ -5318,6 +5336,7 @@ function downloadQueueReport(xlsx, state, now) {
     }));
     box.querySelectorAll("[data-cardname]").forEach((input) => input.addEventListener("input", () => { draft[input.dataset.box === "H" ? "hmoCardCounters" : "cardCounters"][Number(input.dataset.cardname)] = input.value; refreshDirty(); }));
     box.querySelectorAll("[data-procs]").forEach((input) => input.addEventListener("input", () => { draft.stations[Number(input.dataset.procs)].procedures = input.value.split("\n").map((line) => line.trim()).filter(Boolean); refreshDirty(); }));
+    box.querySelector("[data-doctors]")?.addEventListener("input", (event) => { draft.physicians = event.target.value.split("\n").map((line) => line.trim()).filter(Boolean); refreshDirty(); });
     box.querySelectorAll("[data-charges]").forEach((input) => input.addEventListener("input", () => { draft.stations[Number(input.dataset.charges)].charges = input.value.split("\n").map((line) => line.trim()).filter(Boolean); refreshDirty(); }));
     box.querySelectorAll("[data-layout]").forEach((input) => input.addEventListener(input.type === "range" ? "input" : "change", () => {
       const key = input.dataset.layout;
@@ -5780,6 +5799,73 @@ function downloadQueueReport(xlsx, state, now) {
       </div></section></div>`;
   }
 
+  // ---- 🩺 Requesting physician: the saved doctors list, searched as staff type; ＋ Save adds a new doctor for everyone ----
+  const doctorsList = () => state?.settings.physicians ?? [];
+  /** "Dr. Ana Cruz" and "dra cruz" both match "cruz"; the title is not needed to find a doctor. */
+  const doctorKey = (text) => String(text).toLowerCase().replace(/\bdr(a)?\.?\s*/g, "").replace(/[^a-z0-9ñ]+/g, " ").trim();
+  function attachDoctorPicker(input) {
+    if (!input || input.dataset.docPick) return;
+    input.dataset.docPick = "1";
+    input.removeAttribute("list");
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false");
+    const wrap = document.createElement("div");
+    wrap.className = "sugg-wrap doc-pick";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    const menu = document.createElement("div");
+    menu.className = "sugg hidden";
+    menu.setAttribute("role", "listbox");
+    wrap.appendChild(menu);
+    let active = -1;
+    let shown = [];
+    const typed = () => input.value.trim();
+    // ＋ Save is offered for a full name (two words or more), or when no saved doctor matches what was typed.
+    const canSave = () => typed().length >= 2 && !doctorsList().some((d) => d.toLowerCase() === typed().toLowerCase()) && (/\s/.test(typed()) || !shown.length);
+    const mark = (name) => { const key = doctorKey(typed()); if (!key) return esc(name); const at = name.toLowerCase().indexOf(key.split(" ")[0]); return at < 0 ? esc(name) : `${esc(name.slice(0, at))}<em>${esc(name.slice(at, at + key.split(" ")[0].length))}</em>${esc(name.slice(at + key.split(" ")[0].length))}`; };
+    function render() {
+      const key = doctorKey(typed());
+      const words = key.split(" ").filter(Boolean);
+      shown = doctorsList().filter((d) => { const k = doctorKey(d); return words.every((w) => k.includes(w)); }).slice(0, 50);
+      const save = canSave();
+      const count = shown.length + (save ? 1 : 0);
+      if (active >= count) active = count - 1;
+      menu.innerHTML = `<p class="sg-k">🩺 ${doctorsList().length ? (key ? (shown.length ? `Saved doctors · ${shown.length} found` : "Saved doctors · none found") : `Saved doctors · ${doctorsList().length}`) : "No saved doctors yet"}</p>`
+        + shown.map((d, i) => `<button type="button" class="sg${i === active ? " on" : ""}" role="option" aria-selected="${i === active}" data-doc="${i}" tabindex="-1"><b>${mark(d)}</b></button>`).join("")
+        + (save ? `<button type="button" class="sg doc-save${active === shown.length ? " on" : ""}" data-doc-save="1" tabindex="-1"><b>＋ Save “${esc(typed())}”</b><span>Adds this doctor to the list for every computer</span></button>` : "")
+        + (!count ? `<p class="doc-empty">${key ? "No saved doctor matches." : "Type a doctor's name, then ＋ Save it so it shows next time."}</p>` : "");
+    }
+    const open = () => { render(); menu.classList.remove("hidden"); input.setAttribute("aria-expanded", "true"); };
+    const close = () => { menu.classList.add("hidden"); input.setAttribute("aria-expanded", "false"); active = -1; };
+    const choose = (name) => { input.value = name; input.dispatchEvent(new Event("input", { bubbles: true })); close(); };
+    async function saveTyped() {
+      const name = typed();
+      const r = await dispatch({ type: "savePhysician", name }, `${name} saved to the doctors list.`);
+      if (r.ok) choose(name);
+    }
+    input.addEventListener("focus", open);
+    input.addEventListener("input", () => { active = -1; if (document.activeElement === input) open(); });
+    input.addEventListener("blur", () => setTimeout(close, 150));
+    input.addEventListener("keydown", (event) => {
+      const count = shown.length + (canSave() ? 1 : 0);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (menu.classList.contains("hidden")) open();
+        active = count ? (active + (event.key === "ArrowDown" ? 1 : -1) + count) % count : -1;
+        render();
+      } else if (event.key === "Enter" && !menu.classList.contains("hidden") && active >= 0) {
+        event.preventDefault();
+        if (active < shown.length) choose(shown[active]); else void saveTyped();
+      } else if (event.key === "Escape" && !menu.classList.contains("hidden")) { event.stopPropagation(); close(); }
+    });
+    // Keep the typing place while a doctor is clicked.
+    menu.addEventListener("mousedown", (event) => event.preventDefault());
+    menu.addEventListener("click", (event) => {
+      const pick = event.target.closest("[data-doc]");
+      if (pick) choose(shown[Number(pick.dataset.doc)]);
+      else if (event.target.closest("[data-doc-save]")) void saveTyped();
+    });
+  }
+
   // ---- ✎ Edit details: fix a name, birthday or requesting physician typed wrong at registration ----
   // The queue number, the line and the route stay as they are; every screen shows the new details.
   let detailsEditId = null;
@@ -5812,6 +5898,7 @@ function downloadQueueReport(xlsx, state, now) {
     // With a full birthday the age is worked out from it; without one, staff can type the age.
     const showAge = () => { const b = birth(); const age = $("#det-age"); age.readOnly = Boolean(b); if (b) age.value = b <= state.day ? ageOn(b, state.day) : ""; };
     ["#det-bday-day", "#det-bday-month", "#det-bday-year"].forEach((sel) => $(sel).addEventListener("input", showAge));
+    attachDoctorPicker($("#det-physician"));
     $("#det-name").focus();
     $("#details-form").addEventListener("submit", async (event) => {
       event.preventDefault();

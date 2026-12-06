@@ -680,7 +680,8 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
   if (typeof sms === "string") return sms;
   // The configuration PIN only changes with setConfigPin, never from the settings form.
   const configPin = previous.configPin ? { configPin: previous.configPin } : {};
-  return { clinicName, displayConnection, stations, cardCount, cardsOn, cardCounters, cardLabel, hmoCardsOn, hmoCardCount, hmoCardCounters, hmoCardLabel, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
+  const physicians = cleanProcedures(input.physicians ?? previous.physicians, MAX_PHYSICIANS);
+  return { ...(physicians.length ? { physicians } : {}), clinicName, displayConnection, stations, cardCount, cardsOn, cardCounters, cardLabel, hmoCardsOn, hmoCardCount, hmoCardCounters, hmoCardLabel, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
 }
 
 export const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";
@@ -992,6 +993,16 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       visit.verified = true;
       return { ok: true };
     }
+    case "savePhysician": {
+      // 🩺 Any staff member may add a doctor to the Requesting physician list (removing is in System configuration).
+      const name = clean(action.name, 80);
+      if (name.length < 2) return fail("Type the doctor's name.");
+      const list = state.settings.physicians ?? [];
+      if (list.some((item) => item.toLowerCase() === name.toLowerCase())) return { ok: true };
+      if (list.length >= MAX_PHYSICIANS) return fail(`The doctors list is full (${MAX_PHYSICIANS}). Remove some in System configuration.`);
+      state.settings.physicians = [...list, name].sort((a, b) => a.localeCompare(b));
+      return { ok: true };
+    }
     case "updateVisit": {
       const visit = findVisit(action.visitId);
       if (!visit) return fail("Patient not found.");
@@ -1286,6 +1297,8 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
 }
 
 /** Items a doctor can mark for payment at the cashier, besides the professional fee. */
+/** 🩺 At most this many saved doctors. */
+const MAX_PHYSICIANS = 300;
 export const BILLING_ITEMS = ["Admin fee", "Clearance", "Medical certificate", "Additional procedure"];
 
 /** 💳 The charges a station ticks before the Cashier, until the clinic changes them in System configuration → Stations. */
@@ -1319,5 +1332,5 @@ export function publicView(state: QueueState): QueueState {
   // Only the Telegram bot's name, for the Telegram poster's QR code.
   const sms = view.settings.sms;
   const telegram = sms?.enabled && sms.telegramBot ? { enabled: true, telegramBot: sms.telegramBot } : undefined;
-  return { ...view, settings: { ...view.settings, sms: telegram as SmsSettings | undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
+  return { ...view, settings: { ...view.settings, sms: telegram as SmsSettings | undefined, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
 }
