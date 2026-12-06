@@ -165,6 +165,8 @@ export type Announcement = {
 };
 
 export type Settings = {
+  /** 🩺 Saved doctors for "Requesting physician": staff pick one as they type (and ＋ Save new ones). Staff only. */
+  physicians?: string[];
   /** The clinic's name on every screen, slip, message and report; missing means The Heart Specialists Clinic. */
   clinicName?: string;
   stations: Station[];
@@ -352,6 +354,7 @@ export type QueueAction =
   | { type: "qrArrive"; name?: string; mobile?: string; purposes?: string[]; priority?: boolean }
   | { type: "verify"; visitId: string }
   /** Fix a patient's details after registration (name, cellphone, birthday or age, requesting physician …). */
+  | { type: "savePhysician"; name: string }
   | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string }
   | { type: "markMessaged"; visitId: string }
   /** Records an SMS sent (or not sent, with why) to a patient by the clinic server. */
