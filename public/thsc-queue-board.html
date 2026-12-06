@@ -222,7 +222,15 @@ body.tv, body.tv * { cursor: none !important; }
 .tv-pick-box { background: var(--card, #fff); border-radius: 16px; padding: 20px; width: min(640px, 100%); max-height: 90vh; overflow: auto; } .tv-pick-box h2 { margin: 0 0 4px; } .tv-pick-box p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 .tv-pick-box .chips button.on { background: var(--primary, #8b6512); border-color: var(--primary, #8b6512); color: #fff; } .tv-pick-box .chips button.on span { color: #fff; }
 .clinic-only { margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
-.user-head, .user-row { display: grid; grid-template-columns: 30px minmax(150px, 2fr) minmax(90px, 1fr) 100px 90px 130px minmax(300px, auto); gap: 10px; align-items: center; }
+.user-head, .user-row { display: grid; grid-template-columns: 30px minmax(150px, 2fr) minmax(90px, 1fr) 116px 90px 130px minmax(300px, auto); gap: 10px; align-items: center; }
+.user-row .u-access { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: #514838; background: #f6efff; border: 1px solid #ddd0f3; border-radius: 10px; padding: 6px 10px; }
+.user-row .u-access > span { flex: 1 1 300px; } .user-row .u-access.editing { display: block; background: #fbf8ff; padding: 10px 12px; }
+.u-acc-h { margin: 0 0 8px; font-size: 14px; } .u-acc-h small { color: var(--muted); font-weight: 500; }
+.u-acc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 14px; }
+.u-acc-grid label { display: flex !important; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; padding: 4px 0; cursor: pointer; } .u-acc-grid input { min-height: 0 !important; min-width: 0 !important; padding: 0 !important; border: 0 !important; width: 18px; height: 18px; accent-color: #6d4bb3; }
+.u-acc-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; } .u-acc-all { margin-left: auto; font-size: 13px; color: var(--muted); }
+.linkish { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.co-note { margin: 0 0 12px; padding: 9px 14px; border-radius: 12px; background: #f6efff; border: 1px solid #ddd0f3; color: #4b3a75; font-size: 14px; }
 .user-head { padding: 0 10px 6px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
 .user-list { list-style: none; margin: 0; padding: 0; }
 .user-row { padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel, #fffdf8); } .user-row.off { opacity: .55; } .user-row.editing { background: #fff8e3; }
@@ -2485,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-06.1";
+const BOARD_VERSION = "2026-12-06.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2892,7 +2900,30 @@ function downloadQueueReport(xlsx, state, now) {
   // users: staff sign in with their own accounts (System configuration → Users); user: who is signed in here.
   const sync = { mode: syncServer() ? "connecting" : "local", staff: false, online: true, error: "", warning: "", version: null, users: false, user: null };
   const isAdmin = () => !sync.users || sync.user?.role === "admin";
-  const syncKey = () => `${sync.mode}|${sync.staff}|${sync.users}|${sync.user?.username ?? ""}|${sync.user?.role ?? ""}`;
+  // 🔑 Co-admin: the parts of System configuration an administrator gave them (the server checks every change too).
+  const ACCESS_AREAS = [
+    { id: "stations", label: "Stations (procedures and charges)", panels: ["Stations"] },
+    { id: "clinic", label: "Clinic name, TV message, vital signs area", panels: ["Clinic"] },
+    { id: "doctors", label: "🩺 Doctors", panels: ["🩺 Doctors"] },
+    { id: "waiting", label: "⏱ Estimated waiting time", panels: ["⏱ Estimated waiting time"] },
+    { id: "tvLayout", label: "📺 TV layout", panels: ["📺 TV layout"] },
+    { id: "tvVideo", label: "TV video & slideshow", panels: ["TV video & slideshow"] },
+    { id: "tvScreens", label: "📺 TV screens", panels: ["📺 TV screens"] },
+    { id: "announcements", label: "Announcements (voice)", panels: ["Announcements"] },
+    { id: "numberTags", label: "Number tags", panels: ["Number tags"] },
+    { id: "cards", label: "🪪 Laminated cards", panels: ["🪪 Laminated cards"] },
+    { id: "kiosk", label: "Kiosk & slip printer", panels: ["Kiosk & slip printer"] },
+    { id: "qr", label: "QR code poster and patient Wi-Fi", panels: ["QR code poster"] },
+    { id: "display", label: "Display connection", panels: ["Display connection"] },
+    { id: "telegram", label: "🔔 Patient reminders (Telegram)", panels: ["🔔 Patient reminders · ✈️ Telegram"] },
+    { id: "history", label: "📅 History and Excel reports", panels: [] },
+    { id: "clearQueue", label: "🧹 Clear today's queue", panels: ["Today's queue"] },
+  ];
+  /** A co-admin's access list, or null for everyone else (an administrator has all of it). */
+  const myAccess = () => (sync.users && sync.user?.role === "coadmin" ? sync.user.access ?? [] : null);
+  const mayArea = (id) => isAdmin() || Boolean(myAccess()?.includes(id));
+  const canConfig = () => isAdmin() || Boolean(myAccess()?.length);
+  const syncKey = () => `${sync.mode}|${sync.staff}|${sync.users}|${sync.user?.username ?? ""}|${sync.user?.role ?? ""}|${(sync.user?.access ?? []).join(",")}`;
   const locked = () => sync.mode === "server" && !sync.staff;
   let actionCount = 0;
 
@@ -3834,9 +3865,9 @@ function downloadQueueReport(xlsx, state, now) {
       <header class="top"><div class="top-in">
         <div class="top-row">
           <div class="brand"><img src="${LOGO}" alt=""><div><small class="clinic-name">${esc(clinicNameOf(state?.settings).toUpperCase())}</small><b>Queue Board · ${{ desk: "Front Desk", station: "Stations", config: "System Configuration", history: "History" }[view]}</b></div></div>
-          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device msg-badge sc-badge hidden" data-act="openStaffChat" title="Notes and files between the front desk and the stations">📨 Staff messages</button><button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
+          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : sync.user.role === "coadmin" ? "Co-admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device msg-badge sc-badge hidden" data-act="openStaffChat" title="Notes and files between the front desk and the stations">📨 Staff messages</button><button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
         </div>
-        <nav class="nav">${nav.map(link).join("")}${isAdmin() ? link(["config", "#config", "⚙ System configuration"]) : ""}</nav>
+        <nav class="nav">${nav.map(link).join("")}${canConfig() ? link(["config", "#config", "⚙ System configuration"]) : ""}</nav>
       </div></header>
       <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><section class="sc-strip hidden" id="sc-strip" aria-live="polite" aria-label="New staff messages"></section><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div>`;
     showInbox();
@@ -5013,16 +5044,22 @@ function downloadQueueReport(xlsx, state, now) {
   }
   function mountConfig() {
     if (sync.users) {
-      if (sync.user?.role !== "admin") { $("#main").innerHTML = `<section class="panel" style="max-width:520px;margin:24px auto 0"><div class="panel-h"><div><h2>🔒 Administrators only</h2><p>Only an administrator can open System configuration. Ask the administrator if something needs to change.</p></div></div></section>`; return; }
-      configUnlocked = "admin";
+      if (sync.user?.role !== "admin" && !myAccess()?.length) { $("#main").innerHTML = `<section class="panel" style="max-width:520px;margin:24px auto 0"><div class="panel-h"><div><h2>🔒 Administrators only</h2><p>Only an administrator, or a co-admin given access to a part of it, can open System configuration. Ask the administrator if something needs to change.</p></div></div></section>`; return; }
+      configUnlocked = sync.user?.role === "admin" ? "admin" : "coadmin";
     }
     if (configUnlocked === null) { mountConfigGate(); return; }
     // An unsaved draft is kept when moving between screens, until it is saved or discarded.
     if (!draft) resetDraft();
     // Two parts: the settings, and the 📅 History of every visit.
-    const history = route().arg === "history";
-    const users = route().arg === "users";
-    $("#main").innerHTML = `<nav class="cfg-tabs" aria-label="System configuration"><a href="#config" class="${history || users ? "" : "on"}">⚙ Settings</a><a href="#config/history" class="${history ? "on" : ""}">📅 History</a>${sync.mode === "server" ? `<a href="#config/users" class="${users ? "on" : ""}">👥 Users</a>` : ""}<button type="button" class="tools" data-act="openTv" title="Open the lobby TV screen in a new window">📺 TV display ↗</button><button type="button" data-act="openPoster" title="The QR code poster for patients' self check-in">📱 Check-in QR ↗</button><a href="#setup" title="How this computer shares the queue">🔄 Sync setup</a></nav><div id="${history ? "history" : users ? "users" : "settings"}"></div>`;
+    // A co-admin gets only the tabs of the parts given to them; Users stays with the administrators.
+    const co = myAccess();
+    const settingsOk = !co || co.some((id) => id !== "history");
+    const historyOk = !co || co.includes("history");
+    let history = route().arg === "history";
+    const users = route().arg === "users" && !co;
+    if (!settingsOk) history = true;
+    if (history && !historyOk) history = false;
+    $("#main").innerHTML = `<nav class="cfg-tabs" aria-label="System configuration">${settingsOk ? `<a href="#config" class="${history || users ? "" : "on"}">⚙ Settings</a>` : ""}${historyOk ? `<a href="#config/history" class="${history ? "on" : ""}">📅 History</a>` : ""}${sync.mode === "server" && !co ? `<a href="#config/users" class="${users ? "on" : ""}">👥 Users</a>` : ""}<button type="button" class="tools" data-act="openTv" title="Open the lobby TV screen in a new window">📺 TV display ↗</button><button type="button" data-act="openPoster" title="The QR code poster for patients' self check-in">📱 Check-in QR ↗</button><a href="#setup" title="How this computer shares the queue">🔄 Sync setup</a></nav><div id="${history ? "history" : users ? "users" : "settings"}"></div>`;
     if (history) mountHistory(); else if (users) mountUsers(); else renderSettings();
   }
   // ---- 👥 Users (System configuration): staff accounts, made by an administrator ----
@@ -5054,6 +5091,18 @@ function downloadQueueReport(xlsx, state, now) {
     usersData = await authRequest({ type: "list" });
     renderUsers();
   }
+  // 🔑 A co-admin's access: the parts of System configuration they may open and change.
+  let usersAccessId = null;
+  function accessRow(u) {
+    const access = u.access ?? [];
+    if (usersAccessId !== u.id) {
+      const names = ACCESS_AREAS.filter((a) => access.includes(a.id)).map((a) => a.label);
+      return `<div class="u-access"><span>🔑 <b>Access:</b> ${names.length ? names.map(esc).join(" · ") : `<i>none yet</i> — ${esc(u.name)} sees only the front desk and stations until you give access.`}</span><button type="button" class="btn sm outline" data-act="usersAccess" data-id="${esc(u.id)}">🔑 ${names.length ? "Change access" : "Give access"}</button></div>`;
+    }
+    return `<div class="u-access editing" data-acc-box="${esc(u.id)}"><p class="u-acc-h">🔑 What can <b>${esc(u.name)}</b> open in System configuration? <small>Tick the parts; they see and change only these.</small></p>
+      <div class="u-acc-grid">${ACCESS_AREAS.map((a) => `<label><input type="checkbox" value="${a.id}" ${access.includes(a.id) ? "checked" : ""}> ${esc(a.label)}</label>`).join("")}</div>
+      <div class="u-acc-btns"><button type="button" class="btn sm" data-act="usersAccessSave" data-id="${esc(u.id)}">💾 Save access</button><button type="button" class="btn sm ghost" data-act="usersAccessCancel">Cancel</button><span class="u-acc-all"><button type="button" class="linkish" data-act="usersAccessAll" data-on="1">Tick all</button> · <button type="button" class="linkish" data-act="usersAccessAll" data-on="0">Clear</button></span></div></div>`;
+  }
   function renderUsers(message = "") {
     const box = $("#users");
     if (!box) return;
@@ -5067,27 +5116,32 @@ function downloadQueueReport(xlsx, state, now) {
         ${many && !editing ? `<button type="button" class="drag-handle" data-id="${esc(u.id)}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(u.name)}, place ${i + 1} of ${usersData.users.length}. Use the up and down arrow keys.">⠿</button>` : `<span></span>`}
         ${editing ? `<label class="u-name"><span class="u-k">Full name</span><input type="text" id="ue-name" maxlength="60" value="${esc(u.name)}"></label><label class="u-user"><span class="u-k">Username</span><input type="text" id="ue-username" maxlength="30" autocapitalize="off" spellcheck="false" value="${esc(u.username)}"></label>`
           : `<span class="u-name"><b>${esc(u.name)}</b>${u.username === sync.user?.username ? ` <span class="tag">you</span>` : ""}</span><span class="u-user mono">${esc(u.username)}</span>`}
-        <span class="u-role"><select data-users-role="${esc(u.id)}" aria-label="Role of ${esc(u.name)}"><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option><option value="staff" ${u.role === "staff" ? "selected" : ""}>Staff</option></select></span>
+        <span class="u-role"><select data-users-role="${esc(u.id)}" aria-label="Role of ${esc(u.name)}"><option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option><option value="coadmin" ${u.role === "coadmin" ? "selected" : ""}>Co-admin</option><option value="staff" ${u.role === "staff" ? "selected" : ""}>Staff</option></select></span>
         <span class="u-status">${u.active ? `<span class="tag" style="background:var(--ok-bg);color:var(--ok)">Active</span>` : `<span class="tag">Disabled</span>`}</span>
         <span class="u-last">${esc(when(u.lastSignIn))}</span>
         <span class="u-acts">${editing ? `<button type="button" class="btn sm" data-act="usersEditSave" data-id="${esc(u.id)}">💾 Save</button> <button type="button" class="btn sm ghost" data-act="usersEditCancel">Cancel</button>`
-          : `<button type="button" class="btn sm outline" data-act="usersEdit" data-id="${esc(u.id)}">✎ Edit</button> <button type="button" class="btn sm outline" data-act="usersResetPin" data-id="${esc(u.id)}">🔑 Reset PIN</button> <button type="button" class="btn sm outline" data-act="usersActive" data-id="${esc(u.id)}" data-on="${u.active ? "0" : "1"}">${u.active ? "⏸ Disable" : "▶ Enable"}</button> <button type="button" class="btn icon ghost" data-act="usersRemove" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)}">✕</button>`}</span></li>`;
+          : `<button type="button" class="btn sm outline" data-act="usersEdit" data-id="${esc(u.id)}">✎ Edit</button> <button type="button" class="btn sm outline" data-act="usersResetPin" data-id="${esc(u.id)}">🔑 Reset PIN</button> <button type="button" class="btn sm outline" data-act="usersActive" data-id="${esc(u.id)}" data-on="${u.active ? "0" : "1"}">${u.active ? "⏸ Disable" : "▶ Enable"}</button> <button type="button" class="btn icon ghost" data-act="usersRemove" data-id="${esc(u.id)}" aria-label="Remove ${esc(u.name)}">✕</button>`}</span>${u.role === "coadmin" ? accessRow(u) : ""}</li>`;
     };
     const activity = usersData.activity ?? [];
     box.innerHTML = `
-      <section class="panel"><div class="panel-h"><div><h2>👥 Users</h2><p>Only people listed here can open the front desk, stations and System configuration. <b>Admin</b>: everything, including users and System configuration (no configuration PIN). <b>Staff</b>: front desk and stations.</p></div></div>
+      <section class="panel"><div class="panel-h"><div><h2>👥 Users</h2><p>Only people listed here can open the front desk, stations and System configuration. <b>Admin</b>: everything, including users and System configuration (no configuration PIN). <b>Co-admin</b>: front desk and stations, plus only the parts of System configuration you give them (🔑 Access). <b>Staff</b>: front desk and stations.</p></div></div>
       <div class="panel-b"><div class="user-head"><span></span><span>Name</span><span>Username</span><span>Role</span><span>Status</span><span>Last sign-in</span><span></span></div>
         <ul class="user-list" data-drag-list="users">${usersData.users.map(row).join("")}</ul>
         <p class="note" style="margin:8px 0 0">Drag ⠿ to put the users in the order you want. ✎ Edit changes a name or username; the person signs in with the new username from then on.</p>
         <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><h3 style="margin:0 0 8px;font-size:15px">＋ Add a user</h3>
-        <div class="users-add"><label class="field">Full name<input type="text" id="user-name" maxlength="60" placeholder="e.g. Maria Santos"></label><label class="field">Username<input type="text" id="user-username" maxlength="30" autocapitalize="off" spellcheck="false" placeholder="e.g. maria"></label><label class="field">PIN (4–8 digits)<input type="password" id="user-pin" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label class="field">Role<select id="user-role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label><button type="button" class="btn" data-act="usersAdd">Add user</button></div>
+        <div class="users-add"><label class="field">Full name<input type="text" id="user-name" maxlength="60" placeholder="e.g. Maria Santos"></label><label class="field">Username<input type="text" id="user-username" maxlength="30" autocapitalize="off" spellcheck="false" placeholder="e.g. maria"></label><label class="field">PIN (4–8 digits)<input type="password" id="user-pin" inputmode="numeric" maxlength="8" autocomplete="new-password"></label><label class="field">Role<select id="user-role"><option value="staff">Staff</option><option value="coadmin">Co-admin</option><option value="admin">Admin</option></select></label><button type="button" class="btn" data-act="usersAdd">Add user</button></div>
         <p class="yt-hint ${message.startsWith("✓") ? "ok" : "err"}" id="users-msg" role="alert" style="margin-top:8px">${esc(message)}</p></div>
         <p class="note" style="margin:12px 0 0">PINs are stored scrambled (hashed): nobody can read them, an administrator can only reset them. Five wrong PINs in a row lock that username for 5 minutes. A disabled user is signed out at once.</p></div></section>
       <section class="panel" style="margin-top:16px"><div class="panel-h"><div><h2>🖥 Desktop icon for staff computers</h2><p>Puts a <b>THSC Queue Board</b> icon on a staff computer's desktop. It opens the queue on the clinic network (<span class="mono">${esc(displayBaseUrl("lan") || displayBaseUrl("wifi") || queueServerBase())}</span>) at the sign-in screen.</p></div></div>
         <div class="panel-b"><button type="button" class="btn" data-act="usersIcon">⬇ Download the desktop icon installer</button> <span style="font-size:13px;color:var(--muted)">Run it once on each staff computer (front desk, stations, cashier).</span></div></section>
       <section class="panel" style="margin-top:16px"><div class="panel-h"><div><h2>📋 Today's activity</h2><p>Who did what today, newest first.</p></div></div>
         <div class="panel-b">${activity.length ? `<div class="table-wrap"><table class="set-table"><thead><tr><th>Time</th><th>User</th><th>What</th><th>Number</th></tr></thead><tbody>${activity.map((a) => `<tr><td style="white-space:nowrap">${formatTime(a.at)}</td><td>${esc(a.user)}</td><td>${esc(ACTIVITY_NAMES[a.action] ?? a.action)}</td><td class="mono">${esc(a.label ?? "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">Nothing yet today.</p>`}</div></section>`;
-    box.querySelectorAll("[data-users-role]").forEach((select) => select.addEventListener("change", () => void usersChange({ type: "update", id: select.dataset.usersRole, role: select.value }, "Role changed.")));
+    box.querySelectorAll("[data-users-role]").forEach((select) => select.addEventListener("change", () => {
+      const id = select.dataset.usersRole;
+      // A new co-admin: choose their parts of System configuration right away.
+      if (select.value === "coadmin") usersAccessId = id;
+      void usersChange({ type: "update", id, role: select.value }, select.value === "coadmin" ? "Now a co-admin. Tick what they can open, then 💾 Save access." : "Role changed.");
+    }));
   }
   async function usersChange(change, done = "Saved.") {
     const r = await authRequest({ type: "manage", change });
@@ -5149,7 +5203,7 @@ function downloadQueueReport(xlsx, state, now) {
     const services = [["consultation", "Consultation"], ["procedure", "Procedure"], ["laboratory", "Laboratory"], ["imaging", "Imaging"], ["cashier", "Cashier"], ["hmo", "HMO desk"], ["other", "Other"]];
     const volume = videoVolumeOf(draft);
     box.innerHTML = `
-      <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${isAdmin() ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
+      <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${mayArea("clearQueue") ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
       <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div></div>
         <div class="panel-b">
           <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult)">💳 Charges</th><th></th></tr></thead><tbody>
@@ -5403,6 +5457,21 @@ function downloadQueueReport(xlsx, state, now) {
     showVoiceHint();
     renderConfigStatus();
     renderDisplayConnection();
+    cfgLimit(box);
+  }
+  /** 🔑 A co-admin sees only the parts given to them (and This computer, which is about their own computer). */
+  function cfgLimit(root) {
+    const co = myAccess();
+    if (!co) return;
+    root.querySelectorAll("section.panel").forEach((panel) => {
+      if (panel.parentElement.closest("section.panel")) return;
+      const title = panel.querySelector(":scope > .panel-h h2")?.textContent.trim() ?? "";
+      if (title === "This computer") return;
+      const area = ACCESS_AREAS.find((a) => a.panels.includes(title));
+      panel.classList.toggle("hidden", !area || !co.includes(area.id));
+    });
+    const given = ACCESS_AREAS.filter((a) => co.includes(a.id)).map((a) => a.label);
+    root.querySelector(".cfg-head")?.insertAdjacentHTML("afterend", `<p class="co-note">🔑 <b>Co-admin</b> · you can change: ${given.map(esc).join(" · ")}. The other settings are for the administrator.</p>`);
   }
 
   // ---- Display connection: the server's Wi-Fi or LAN cable address for the TV and other screens ----
@@ -7457,6 +7526,15 @@ function downloadQueueReport(xlsx, state, now) {
       case "signOut": void signOut(); break;
       case "usersAdd": void usersAdd(); break;
       case "usersEdit": usersEditId = id; renderUsers(); $("#ue-name")?.focus(); break;
+      case "usersAccess": usersAccessId = id; renderUsers(); break;
+      case "usersAccessCancel": usersAccessId = null; renderUsers(); break;
+      case "usersAccessAll": el.closest("[data-acc-box]")?.querySelectorAll("input[type=checkbox]").forEach((box) => { box.checked = el.dataset.on === "1"; }); break;
+      case "usersAccessSave": {
+        const access = [...document.querySelectorAll(`[data-acc-box="${CSS.escape(id)}"] input:checked`)].map((box) => box.value);
+        usersAccessId = null;
+        void usersChange({ type: "update", id, access }, access.length ? "Access saved. They see it the next time their screen refreshes." : "Access removed.");
+        break;
+      }
       case "usersEditCancel": usersEditId = null; renderUsers(); break;
       case "usersEditSave": {
         const name = $("#ue-name").value.trim(), username = $("#ue-username").value.trim().toLowerCase();
