@@ -61,6 +61,12 @@ export function sqliteBackend(dbFile: string, legacyQueueFile: string): Backend 
 
   const meta = (key: string) => (db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
   const setMeta = (key: string, value: string) => db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  // Once: visits that were completed and then marked removed by Clear today's queue (before it kept them completed)
+  // are completed again in the history. Only a completed visit has a finished time.
+  if (!meta("history-completed-kept")) {
+    db.exec("UPDATE visits SET status = 'completed' WHERE status = 'removed' AND finished_at IS NOT NULL");
+    setMeta("history-completed-kept", "1");
+  }
   const upsertVisit = db.prepare(`INSERT INTO visits (day, id, seq, number, kind, name, mobile, birth_date, age, physician, hmo, loa, appointment, services, status, created_at, registered_at, finished_at, data, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(day, id) DO UPDATE SET seq = excluded.seq, number = excluded.number, kind = excluded.kind, name = excluded.name, mobile = excluded.mobile,
@@ -68,11 +74,14 @@ export function sqliteBackend(dbFile: string, legacyQueueFile: string): Backend 
       services = excluded.services, status = excluded.status, created_at = excluded.created_at, registered_at = excluded.registered_at,
       finished_at = excluded.finished_at, data = excluded.data, updated_at = excluded.updated_at`);
 
-  /** Keeps the day's visits in the history; one no longer in the queue (removed, or the day was cleared) stays, marked removed. */
+  /**
+   * Keeps the day's visits in the history; one no longer in the queue (removed, or the day was cleared) stays, marked removed.
+   * A completed visit stays completed: Clear today's queue does not undo that the patient was served.
+   */
   const saveHistory = (state: QueueState, now: number) => {
     for (const visit of state.visits) upsertVisit.run(...visitRow(state.day, visit, now));
     const kept = new Set(state.visits.map((visit) => visit.id));
-    const rows = db.prepare("SELECT id FROM visits WHERE day = ? AND status != 'removed'").all(state.day) as { id: string }[];
+    const rows = db.prepare("SELECT id FROM visits WHERE day = ? AND status NOT IN ('removed', 'completed')").all(state.day) as { id: string }[];
     const mark = db.prepare("UPDATE visits SET status = 'removed', updated_at = ? WHERE day = ? AND id = ?");
     for (const row of rows) if (!kept.has(row.id)) mark.run(now, state.day, row.id);
   };
