@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-07.4";
+const BOARD_VERSION = "2026-12-07.5";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2703,6 +2703,123 @@ function preRegisteredSlip(visit, telegramBot = "") {
         lines: [visit.name, visit.appointment ? `Appointment ${appointmentText(visit.appointment)}` : "", telegramBot ? `Reminders on Telegram: t.me/${telegramBot}` : ""].filter(Boolean),
         message: "Please show this number at the Concierge when you arrive. Keep this number for every service today.",
     };
+}
+/**
+ * 🗺 Station signs: where patients go when the TV calls a station. The TV says the station's name ("Please proceed to
+ * Consultation 1"); this page tells patients where that is (the "Where to go" of each station). A directory for the
+ * lobby, and one sign for each door. The places can be typed in on the page before printing.
+ */
+function stationSignsHtml(settings, logoUrl) {
+    const esc = (value) => escapeHtml(String(value ?? ""));
+    const GROUPS = [
+        ["reg", "Registration", "Pagpaparehistro"], ["vitals", "Vital signs", "Pagkuha ng vital signs"],
+        ["consultation", "Consultation", "Konsultasyon sa doktor"], ["procedure", "Procedures", "Mga procedure"],
+        ["laboratory", "Laboratory", "Laboratoryo"], ["imaging", "Imaging", "X-ray at ultrasound"],
+        ["hmo", "HMO", "Para sa HMO"], ["cashier", "Payment", "Bayad"], ["other", "Other services", "Iba pa"],
+    ];
+    const rows = [];
+    // A place the TV names twice (e.g. the Concierge station and registration at the Concierge) is listed once.
+    const add = (group, tv, where = "", code = "") => {
+        if (!tv) return;
+        const place = where && where.toLowerCase() !== tv.toLowerCase() ? where : "";
+        const same = rows.find((row) => row.tv.toLowerCase() === tv.toLowerCase());
+        if (same) { same.where ||= place; same.code ||= code; return; }
+        rows.push({ group, tv, where: place, code });
+    };
+    const stations = (settings.stations ?? []).filter((station) => station.active);
+    // The front desk's own calls first (registration, laminated cards, vital signs), so they stay under Registration.
+    add("reg", "Concierge");
+    if (stations.some((station) => station.service === "hmo") || settings.hmoCardsOn) add("reg", "HMO Desk");
+    if (settings.cardsOn) cardCounterNames(settings, "R").forEach((name) => add("reg", name));
+    if (settings.hmoCardsOn) cardCounterNames(settings, "H").forEach((name) => add("reg", name));
+    if (stations.some((station) => station.vitals ?? station.service === "consultation")) add("vitals", vitalsPlaceOf(settings));
+    stations.forEach((station) => add(GROUPS.some(([id]) => id === station.service) ? station.service : "other", station.name, station.location, station.code));
+    const order = (row) => GROUPS.findIndex(([id]) => id === row.group);
+    rows.sort((a, b) => order(a) - order(b));
+    const where = (row, cls) => `<span class="${cls}${row.where ? "" : " blank"}" contenteditable="true" spellcheck="false" data-tv="${esc(row.tv)}">${esc(row.where)}</span>`;
+    const directory = GROUPS.map(([id, en, fil]) => {
+        const list = rows.filter((row) => row.group === id);
+        if (!list.length) return "";
+        return `<section class="grp"><h3>${esc(en)} <small>· ${esc(fil)}</small></h3>${list.map((row) => `<div class="row"><span class="tv">${row.code ? `<i>${esc(row.code)}</i>` : ""}${esc(row.tv)}</span><span class="arrow">→</span>${where(row, "go")}</div>`).join("")}</section>`;
+    }).join("");
+    const signs = rows.map((row) => `<section class="sign"><header><img src="${logoUrl}" alt=""><span>${esc(clinicNameOf(settings).toUpperCase())}</span></header>
+<div class="mid">${row.code ? `<p class="code">${esc(row.code)}</p>` : ""}<h2>${esc(row.tv)}</h2><p class="room">${where(row, "place")}</p></div>
+<footer>Hintayin pong tawagin ang inyong numero sa TV. <b>“Please proceed to ${esc(row.tv)}”</b> — dito po kayo pupunta.<br><span>Please wait for your number on the TV. When it says “Please proceed to ${esc(row.tv)}”, come here.</span></footer></section>`).join("");
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Station signs · ${esc(clinicNameOf(settings))}</title><style>
+@page { size: A4 portrait; margin: 10mm; }
+@page door { size: A4 landscape; margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-serif; color: #2f281c; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #2f281c; color: #f4e8c7; font-size: 14px; }
+.bar b { color: #f0c864; }
+.bar button { font: 600 14px inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #f0c864; background: #f0c864; color: #2f281c; cursor: pointer; }
+.bar button.ghost { background: transparent; color: #f0c864; }
+.bar .hint { flex: 1 1 320px; opacity: .85; }
+.page { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 12mm 12mm 10mm; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.top { display: flex; align-items: center; gap: 4mm; border-bottom: 1.2mm solid #d7a32a; padding-bottom: 4mm; }
+.top img { height: 17mm; }
+.top p { margin: 0; font-size: 9pt; font-weight: 700; letter-spacing: .18em; color: #9a6a00; }
+.top h1 { margin: 1mm 0 0; font-size: 24pt; line-height: 1.05; font-weight: 900; }
+.top h1 small { display: block; font-size: 13pt; font-weight: 600; color: #6b5d43; }
+.how { margin: 4mm 0 3mm; padding: 3mm 4mm; border-radius: 3mm; background: #f6eed9; font-size: 11pt; line-height: 1.35; }
+.how q { font-weight: 800; quotes: "“" "”"; }
+.cols { columns: 2; column-gap: 6mm; }
+.grp { break-inside: avoid; margin: 0 0 4mm; }
+.grp h3 { margin: 0 0 1.5mm; padding: 1.2mm 2.5mm; border-radius: 2mm; background: #2f281c; color: #f0c864; font-size: 10.5pt; letter-spacing: .04em; }
+.grp h3 small { color: #e9dcb8; font-weight: 500; letter-spacing: 0; }
+.row { display: grid; grid-template-columns: 1.25fr auto 1fr; gap: 2mm; align-items: center; padding: 1.6mm 1mm; border-bottom: .3mm solid #e2d6b8; }
+.tv { font-size: 12.5pt; font-weight: 800; line-height: 1.15; }
+.tv i { display: inline-block; min-width: 9mm; margin-right: 1.5mm; padding: .2mm 1.2mm; border-radius: 1.2mm; background: #2f281c; color: #f0c864; font: 700 8.5pt Consolas, monospace; font-style: normal; text-align: center; vertical-align: 1px; }
+.arrow { color: #b8860b; font-weight: 900; font-size: 13pt; }
+.go { min-height: 7mm; padding: 1mm 2mm; border-radius: 1.5mm; background: #f0c864; font-size: 11.5pt; font-weight: 800; line-height: 1.2; outline: none; }
+.go.blank, .place.blank { background: transparent; border-bottom: .4mm dashed #b8a476; border-radius: 0; }
+[contenteditable]:focus { box-shadow: 0 0 0 .6mm #2f6fbf; }
+.foot { margin-top: 3mm; font-size: 8.5pt; color: #6b5d43; }
+.sign { page: door; position: relative; width: 297mm; height: 210mm; margin: 14px auto; padding: 14mm 18mm; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: flex; flex-direction: column; border-bottom: 6mm solid #d7a32a; overflow: hidden; }
+.sign header { display: flex; align-items: center; gap: 4mm; font-size: 12pt; font-weight: 800; letter-spacing: .2em; color: #9a6a00; }
+.sign header img { height: 16mm; }
+.sign .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.sign .code { margin: 0; align-self: flex-start; padding: 1mm 5mm; border-radius: 3mm; background: #2f281c; color: #f0c864; font: 800 30pt Consolas, monospace; }
+.sign h2 { margin: 3mm 0 0; font-size: 82pt; line-height: 1; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sign .room { margin: 6mm 0 0; font-size: 30pt; font-weight: 700; color: #6b5d43; }
+.place { display: inline-block; min-width: 120mm; min-height: 14mm; padding: 1mm 5mm; border-radius: 3mm; background: #f0c864; color: #2f281c; outline: none; }
+.sign footer { font-size: 15pt; line-height: 1.35; }
+.sign footer span { font-size: 12pt; color: #6b5d43; }
+@media print {
+  body { background: #fff; }
+  .bar { display: none; }
+  .page, .sign { margin: 0; box-shadow: none; }
+  .page { width: auto; min-height: 0; padding: 0; }
+  /* The directory fits on one A4 page. */
+  .top img { height: 14mm; } .top h1 { font-size: 21pt; } .top h1 small { font-size: 11.5pt; }
+  .how { margin: 3mm 0 2.5mm; padding: 2mm 3mm; font-size: 10pt; }
+  .grp { margin-bottom: 2.5mm; } .grp h3 { font-size: 9.5pt; padding: .8mm 2.5mm; }
+  .row { padding: 1mm 1mm; } .tv { font-size: 11.5pt; } .go { min-height: 6mm; font-size: 10.5pt; padding: .7mm 2mm; }
+  .sign { break-before: page; }
+  body.only-dir .sign, body.only-signs .page { display: none; }
+  .go.blank, .place.blank { background: transparent; }
+}
+</style></head><body>
+<div class="bar"><b>🗺 Station signs</b><span class="hint">The TV says the station's name. Click a yellow box to type or fix where it is (e.g. Room 3, 2nd floor); empty lines print as a line to write on.</span>
+<button type="button" onclick="document.activeElement&&document.activeElement.blur();document.body.className='only-dir';print()">🖨 Print the directory (A4)</button>
+<button type="button" onclick="document.activeElement&&document.activeElement.blur();document.body.className='only-signs';print()">🖨 Print the door signs (A4 landscape, ${rows.length})</button>
+<button type="button" class="ghost" onclick="document.activeElement&&document.activeElement.blur();document.body.className='';print()">Print all</button></div>
+<div class="page"><div class="top"><img src="${logoUrl}" alt=""><div><p>${esc(clinicNameOf(settings).toUpperCase())}</p><h1>Saan po kayo pupunta?<small>Where to go when your number is called</small></h1></div></div>
+<p class="how">Tatawagin ng TV ang inyong numero, halimbawa: <q>Queue number 05. Please proceed to Consultation 1.</q> Hanapin dito ang sinabing lugar at pumunta sa nakasulat sa kanan.<br><span style="color:#6b5d43">The TV calls your number and the place. Find that place below and go where it shows on the right.</span></p>
+<div class="cols">${directory}</div>
+<p class="foot">Hindi sigurado? Magtanong po sa Concierge. · Not sure? Please ask the Concierge.</p></div>
+${signs}
+<script>
+// Typing a place in one box fills the same place on the directory and on its door sign.
+document.addEventListener("input", function (e) {
+  var box = e.target.closest("[data-tv]"); if (!box) return;
+  document.querySelectorAll("[data-tv]").forEach(function (other) {
+    if (other !== box && other.dataset.tv === box.dataset.tv) other.textContent = box.textContent;
+    other.classList.toggle("blank", !other.textContent.trim());
+  });
+});
+<\/script>
+</body></html>`;
 }
 /** A page listing a clinic's pre-registered patients who have not arrived yet, in their queue order. */
 function preRegisteredListHtml(visits, clinic, clinicName, logoUrl, now) {
@@ -5204,7 +5321,7 @@ function downloadQueueReport(xlsx, state, now) {
     const volume = videoVolumeOf(draft);
     box.innerHTML = `
       <div class="cfg-head"><div><h1>System configuration <small style="font-size:13px;font-weight:600;color:var(--muted)">· version ${BOARD_VERSION}<span id="cfg-awake"></span></small></h1><p>Every Queue Board setting in one place. Saved changes reach every computer, the stations and the lobby TV within a few seconds.</p></div><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end">${mayArea("clearQueue") ? `<button type="button" class="btn danger sm" data-act="resetDay" title="Remove all of today's queue numbers and calls on every computer (settings and History are kept)">🧹 Clear today's queue</button>` : ""}<button type="button" class="btn sm outline" data-act="lockConfig" title="Lock System configuration on this computer">🔒 Lock</button></div></div>
-      <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div></div>
+      <section class="panel"><div class="panel-h"><div><h2>Stations</h2><p>Station codes become part of the queue number, e.g. C1 in 01-C1-W. Set a station inactive to hide it without losing it.</p></div><button type="button" class="btn sm outline" data-act="openStationSigns" title="Printable signs: where patients go when the TV calls each station">🗺 Station signs ↗</button></div>
         <div class="panel-b">
           <div class="table-wrap"><table class="set-table"><thead><tr><th>Code</th><th>Station name</th><th>Where to go (read on TV)</th><th>Service</th><th title="Stations with the same group share one screen on the Stations page">Group</th><th title="Patients are called for vital signs (Nursing station) before they go in">🩺 Vitals first</th><th>Active</th><th title="Procedures the front desk can tag for this station (e.g. X-ray: Chest PA)">Procedures</th><th title="Charges the station ticks before sending the patient to the Cashier (e.g. Pedia Echo: Pedia 2D echo, Pedia cardio consult, Fetal echo, Consult)">💳 Charges</th><th></th></tr></thead><tbody>
           ${draft.stations.map((s, i) => `<tr>
@@ -7844,6 +7961,15 @@ function downloadQueueReport(xlsx, state, now) {
       case "preprintCancel": {
         const r = (state.reserved ?? []).find((x) => x.id === id);
         if (r && confirm(`Stop keeping ${groupLabel(state.settings, r.group, r.from)} – ${groupLabel(state.settings, r.group, r.to)} for ${longDay(r.day)}?\n\nDo this only if those slips were not handed out: their numbers can then be given to other patients.`)) dispatch({ type: "cancelReservation", id }, "Those numbers are no longer kept.");
+        break;
+      }
+      case "openStationSigns": {
+        if (settingsDirty()) toast("Click Save configuration first: the signs use the saved stations, as the TV does.", true);
+        const win = window.open("", "thsc-station-signs", "width=1100,height=900");
+        if (!win) { toast("The browser blocked the signs window — allow pop-ups for this page.", true); break; }
+        win.document.open();
+        win.document.write(stationSignsHtml(state.settings, LOGO));
+        win.document.close();
         break;
       }
       case "printPrereg": {
