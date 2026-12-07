@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-07.3";
+const BOARD_VERSION = "2026-12-07.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -6861,7 +6861,6 @@ function downloadQueueReport(xlsx, state, now) {
   let mediaIndex = 0;
   let mediaTimer;
   let player = { talking: false, state: -1, playlist: null, index: 0 };
-  let unmuteTimer;
   // The video is muted while numbers are read out; videoSoundKey notices volume changes made at the front desk.
   let ducked = false;
   let videoSoundKey = "";
@@ -7127,13 +7126,18 @@ function downloadQueueReport(xlsx, state, now) {
     const voices = speechSynthesis.getVoices().filter((voice) => /^(fil|tl)([-_]|$)/i.test(voice.lang));
     return voices.find((voice) => /natural|online/i.test(voice.name)) ?? voices[0] ?? null;
   }
+  /** Reads the lines out; resolves when the last one has been read (or could not be). */
   function speak(lines) {
-    lines.forEach(({ text, lang }) => {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.9; utterance.lang = lang;
-      const voice = lang === "fil-PH" ? filipinoVoice() : null;
-      if (voice) utterance.voice = voice;
-      speechSynthesis.speak(utterance);
+    return new Promise((resolve) => {
+      if (!lines.length) { resolve(); return; }
+      lines.forEach(({ text, lang }, index) => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 0.9; utterance.lang = lang;
+        const voice = lang === "fil-PH" ? filipinoVoice() : null;
+        if (voice) utterance.voice = voice;
+        if (index === lines.length - 1) { utterance.onend = () => resolve(); utterance.onerror = () => resolve(); }
+        speechSynthesis.speak(utterance);
+      });
     });
   }
   const NO_FILIPINO_VOICE = "This computer has no Filipino voice, so the Tagalog announcement uses its default voice. For a natural Filipino voice, open the board in Microsoft Edge (it includes Filipino voices).";
@@ -7144,7 +7148,7 @@ function downloadQueueReport(xlsx, state, now) {
   const browserCanSpeak = () => "speechSynthesis" in window && !SMART_TV && speechSynthesis.getVoices().length > 0;
   /**
    * Plays the server's voice sound: through the same Web Audio as the chime (it already plays on the TV), or else an
-   * <audio> player. Resolves to "" when it played, or to what went wrong.
+   * <audio> player. Resolves to "" once it has finished playing, or to what went wrong.
    */
   async function playServerVoice(url) {
     let response;
@@ -7160,14 +7164,16 @@ function downloadQueueReport(xlsx, state, now) {
         const source = audio.createBufferSource();
         source.buffer = buffer;
         source.connect(audio.destination);
-        source.start();
+        await new Promise((resolve) => { source.onended = resolve; source.start(); });
         return "";
       } catch { /* this browser cannot decode it: try the <audio> player */ }
     }
     try {
       if (tvVoice.src.startsWith("blob:")) URL.revokeObjectURL(tvVoice.src);
       tvVoice.src = URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
+      const ended = new Promise((resolve) => { tvVoice.onended = resolve; tvVoice.onerror = resolve; });
       await tvVoice.play();
+      await ended;
       return "";
     } catch {
       return "The TV browser would not play the voice. Press OK on the remote again so it allows sound.";
@@ -7180,17 +7186,43 @@ function downloadQueueReport(xlsx, state, now) {
   }
   async function speakOnServer(item, lines) {
     const base = queueServerBase();
-    if (!base) { if ("speechSynthesis" in window) speak(lines); return; }
+    if (!base) { if ("speechSynthesis" in window) await speak(lines); return; }
     const problem = await playServerVoice(`${base}/api/tts?id=${encodeURIComponent(item.id)}`);
     showVoiceProblem(problem);
     // No sound from the server: use the browser's own voice if it has one.
-    if (problem && "speechSynthesis" in window) speak(lines);
+    if (problem && "speechSynthesis" in window) await speak(lines);
   }
-  function announce(item) {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** One call: the chime, then the number read out. Resolves when the voice has finished. */
+  async function announce(item, lines) {
     chime();
-    const lines = announcementSpeech(item, state.settings.announceLanguage);
-    if (browserCanSpeak()) setTimeout(() => speak(lines), 900);
-    else setTimeout(() => speakOnServer(item, lines), 900);
+    await wait(900);
+    if (browserCanSpeak()) await speak(lines); else await speakOnServer(item, lines);
+  }
+  // 📢 Calls are read out one at a time, in the order they were made: when two staff call at almost the same time,
+  // the second call's chime and voice wait until the first has finished, so the voices never overlap.
+  const sayQueue = [];
+  let saying = false;
+  function queueAnnouncements(items) {
+    sayQueue.push(...items);
+    if (!saying) void sayAll();
+  }
+  async function sayAll() {
+    saying = true;
+    // The video is quiet while numbers are read out, and gets its sound back after the last one.
+    if (state.settings.videoSound) { ducked = true; yt("mute"); }
+    while (sayQueue.length) {
+      const item = sayQueue.shift();
+      // A call that waited too long (very many at once) is still on the screen, but no longer read out.
+      if (!sound || serverNow() - item.at > 120000) continue;
+      const lines = announcementSpeech(item, state.settings.announceLanguage);
+      const length = lines.reduce((total, line) => total + line.text.length, 0);
+      // In case a browser never says that the voice ended, the next call goes ahead after a generous time.
+      await Promise.race([announce(item, lines), wait(Math.min(30000, 5000 + length * 110))]);
+      await wait(600);
+    }
+    saying = false;
+    if (ducked) { ducked = false; applyVideoSound(); }
   }
   /** Turns sound on without a click when the browser allows it (e.g. Edge started with the TV startup file). */
   function autoStartSound() {
@@ -7274,17 +7306,9 @@ function downloadQueueReport(xlsx, state, now) {
     seen = list[list.length - 1]?.id ?? null;
     const screen = tvScreen();
     $("#tv-area").textContent = screen ? ` · ${screen.name}` : "";
-    const gap = announcementGap(state.settings.announceLanguage);
-    if (sound) fresh.forEach((item, i) => setTimeout(() => announce(item), i * gap));
+    if (sound && fresh.length) queueAnnouncements(fresh);
     // A call came in but this TV is silent: make the start button impossible to miss.
     else if (fresh.length) { $("#sound-btn")?.classList.add("nag"); refreshStartButton(); }
-    // Duck the video while numbers are read out, then bring its sound back.
-    if (sound && fresh.length && state.settings.videoSound) {
-      ducked = true;
-      yt("mute");
-      clearTimeout(unmuteTimer);
-      unmuteTimer = setTimeout(() => { ducked = false; applyVideoSound(); }, fresh.length * gap + 2000);
-    }
     // Sound on/off or volume changed at the front desk.
     if (`${sound}|${Boolean(state.settings.videoSound)}|${videoVolumeOf(state.settings)}` !== videoSoundKey) applyVideoSound();
 
