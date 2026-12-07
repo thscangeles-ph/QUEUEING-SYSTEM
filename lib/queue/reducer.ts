@@ -670,6 +670,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
   const videoVolume = Number.isFinite(volume) ? Math.min(100, Math.max(0, volume)) : 60;
   const clinicName = clinicNameOf({ clinicName: input.clinicName ?? previous.clinicName });
   const displayConnection = (input.displayConnection ?? previous.displayConnection) === "lan" ? "lan" : "wifi";
+  const serverTv = (input.serverTv ?? previous.serverTv) === false ? { serverTv: false } : {};
   const slipPrinter = clean(input.slipPrinter ?? previous.slipPrinter, 200);
   const slipWidth = slipWidthOf(input.slipWidth ?? previous.slipWidth);
   const qrAddress = qrAddressOf(input.qrAddress ?? previous.qrAddress);
@@ -682,7 +683,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
   // The configuration PIN only changes with setConfigPin, never from the settings form.
   const configPin = previous.configPin ? { configPin: previous.configPin } : {};
   const physicians = cleanProcedures(input.physicians ?? previous.physicians, MAX_PHYSICIANS);
-  return { ...(physicians.length ? { physicians } : {}), clinicName, displayConnection, stations, cardCount, cardsOn, cardCounters, cardLabel, hmoCardsOn, hmoCardCount, hmoCardCounters, hmoCardLabel, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
+  return { ...(physicians.length ? { physicians } : {}), ...serverTv, clinicName, displayConnection, stations, cardCount, cardsOn, cardCounters, cardLabel, hmoCardsOn, hmoCardCount, hmoCardCounters, hmoCardLabel, ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound ?? previous.videoSound), videoVolume, announceLanguage, slipPrinter, slipWidth, qrAddress, numberTags, vitalsPlace, sms, tvScreens: tvScreensOf(input.tvScreens ?? previous.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll ?? previous.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes ?? previous.waitMinutes), patientWifi: patientWifiOf(input.patientWifi === undefined ? previous.patientWifi : input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout === undefined ? previous.tvLayout : input.tvLayout), ...configPin };
 }
 
 export const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";

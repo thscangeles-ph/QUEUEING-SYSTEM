@@ -1629,7 +1629,7 @@ function sanitizeSettings(input) {
     const hmoCardCount = Math.round(Number(input.hmoCardCount ?? DEFAULT_SETTINGS.hmoCardCount));
     if (!Number.isFinite(hmoCardCount) || hmoCardCount < 1 || hmoCardCount > 300)
         return "HMO laminated cards must be between 1 and 300.";
-    return { clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", hmoCardsOn: Boolean(input.hmoCardsOn), hmoCardCount, hmoCardCounters: cardCounterNames(input, "H"), hmoCardLabel: clean(input.hmoCardLabel, 40) || "HMO card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout), ...(cleanProcedures(input.physicians, MAX_PHYSICIANS).length ? { physicians: cleanProcedures(input.physicians, MAX_PHYSICIANS) } : {}) };
+    return { ...(input.serverTv === false ? { serverTv: false } : {}), clinicName: clinicNameOf(input), displayConnection: input.displayConnection === "lan" ? "lan" : "wifi", stations, cardCount, cardsOn: Boolean(input.cardsOn), cardCounters: cardCounterNames(input), cardLabel: clean(input.cardLabel, 40) || "Laminated card", hmoCardsOn: Boolean(input.hmoCardsOn), hmoCardCount, hmoCardCounters: cardCounterNames(input, "H"), hmoCardLabel: clean(input.hmoCardLabel, 40) || "HMO card", ticker: clean(input.ticker, 240), tvMedia, slideSeconds, youtube, videoSound: Boolean(input.videoSound), videoVolume: videoVolumeOf(input), announceLanguage, slipPrinter: clean(input.slipPrinter, 200), slipWidth: slipWidthOf(input.slipWidth), qrAddress, numberTags, vitalsPlace: clean(input.vitalsPlace, 60), sms, tvScreens: tvScreensOf(input.tvScreens, stations.map((s) => s.code)), tvSameOnAll: Boolean(input.tvSameOnAll), waitMinutes: waitMinutesOf(input.waitMinutes), patientWifi: patientWifiOf(input.patientWifi), tvLayout: tvLayoutOf(input.tvLayout), ...(cleanProcedures(input.physicians, MAX_PHYSICIANS).length ? { physicians: cleanProcedures(input.physicians, MAX_PHYSICIANS) } : {}) };
 }
 /**
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-07.1";
+const BOARD_VERSION = "2026-12-07.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5370,6 +5370,7 @@ function downloadQueueReport(xlsx, state, now) {
             <label class="check"><input type="radio" name="display-conn" value="wifi" data-set="displayConnection" ${draft.displayConnection === "lan" ? "" : "checked"}><span><b>📶 Wi-Fi</b><small>The TV computer or screen is connected to the clinic Wi-Fi</small></span></label>
             <label class="check"><input type="radio" name="display-conn" value="lan" data-set="displayConnection" ${draft.displayConnection === "lan" ? "checked" : ""}><span><b>🔌 LAN cable (Ethernet)</b><small>The TV computer is plugged into the clinic router or network switch with a cable</small></span></label>
             <div id="cfg-display"></div>
+            <label class="check"><input type="checkbox" data-set="serverTv" ${draft.serverTv === false ? "" : "checked"}><span><b>🖥 Show the TV display on the queue server's HDMI screen</b><small>On: the queue server computer opens the TV display full screen on its second screen (HDMI) when it starts, and 📺 TV display ↗ opens it there. Turn it off when the TVs get the queue over the LAN (e.g. LG TVs) and nothing should show on the server's HDMI screen: the server then opens only the front desk, and the TV display on it is closed.</small></span></label>
           </div></section>
         <section class="panel" style="grid-column:1/-1"><div class="panel-h"><div><h2>📺 TV screens</h2><p>Show the same queue on every TV, or give each TV in the clinic its own area: its own Now calling, Now serving and Next in line, reading out only its own calls.</p></div></div>
           <div class="panel-b" id="cfg-tvs"></div></section>
@@ -7356,8 +7357,19 @@ function downloadQueueReport(xlsx, state, now) {
       const body = await response.json();
       if (body.ok) { toast("TV display opened on the TV, full screen with sound."); return true; }
       if (body.reason === "no-tv") { toast(body.error, true); return true; }
+      if (body.reason === "off") {
+        // The TV on the server's HDMI screen is turned off: open the TV display in a window here instead.
+        const win = window.open(`${location.href.split("#")[0]}#display`, "thsc-queue-tv", "popup,width=1280,height=720");
+        toast(win ? "TV display opened in a window here. The server's HDMI screen does not show it (System configuration → Display connection)." : "The browser blocked the TV window. Allow pop-ups for this site, then click TV display again.", !win);
+        return true;
+      }
     } catch { /* an older server or no connection: open it from this browser instead */ }
     return false;
+  }
+  /** Closes the TV display on the queue server's HDMI screen (after it was turned off in Display connection). */
+  function closeTvOnServer() {
+    const pin = readSetting(PIN_KEY);
+    fetch(`${syncServer()}/api/tv/open`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...(pin ? { "x-queue-pin": pin } : {}) }, body: JSON.stringify({ close: true }) }).catch(() => undefined);
   }
   async function openTv() {
     // A clinic server on the computer the TV is plugged into opens it there itself, whichever computer asks.
@@ -7678,6 +7690,7 @@ function downloadQueueReport(xlsx, state, now) {
         void dispatch({ type: "updateSettings", settings: draft, configPin: configUnlocked }, sync.mode === "server" ? "Configuration saved. Every computer updates automatically." : "Configuration saved. Every open window updates automatically.").then((r) => {
           if (!r.ok) { relockIfPinRefused(r); return; }
           if (sync.mode === "server") deleteUnusedPictures(before, state.settings);
+          if (sync.mode === "server" && before.serverTv !== false && state.settings.serverTv === false) closeTvOnServer();
           resetDraft(); renderSettings();
         });
         break;

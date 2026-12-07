@@ -1,7 +1,8 @@
 @echo off
 rem THSC Queue Board - front desk computer with the lobby TV as an extended (second) screen.
 rem Opens the front desk on the main screen and the TV display full screen on the extended screen,
-rem with sound allowed, so no one has to click on the TV.
+rem with sound allowed, so no one has to click on the TV. On the queue server, the TV can be turned off in
+rem System configuration > Display connection (then only the front desk opens).
 rem In Windows display settings, choose "Extend these displays" (Windows+P, then Extend).
 rem To start it whenever the computer turns on: press Windows+R, type shell:startup, press Enter,
 rem and copy this file into the folder that opens. To close the TV display, click it and press Alt+F4.
@@ -13,6 +14,16 @@ if exist "%~dp0queue-server.txt" set /p SITE=<"%~dp0queue-server.txt"
 
 rem Wait up to 90 seconds for the queue server (it may still be starting when the computer turns on).
 powershell -NoProfile -Command "for ($i = 0; $i -lt 45; $i++) { try { Invoke-WebRequest -UseBasicParsing '%SITE%/api/queue' -TimeoutSec 2 | Out-Null; exit 0 } catch { Start-Sleep 2 } }" >nul 2>nul
+
+rem On the queue server itself (localhost): System configuration > Display connection can turn the TV off there,
+rem e.g. when the TVs get the queue over the LAN. Then only the front desk opens. (An older server cannot tell: TV as before.)
+set "SERVER_TV=on"
+echo %SITE% | findstr /i /c:"//localhost" /c:"//127.0.0.1" >nul
+if not errorlevel 1 for /f %%t in ('powershell -NoProfile -Command "try { if ((Invoke-RestMethod -UseBasicParsing '%SITE%/api/tv/open' -TimeoutSec 5).tv -eq $false) { 'off' } } catch { }"') do set "SERVER_TV=%%t"
+if "%SERVER_TV%"=="off" (
+  start "" msedge --new-window "%SITE%/"
+  exit /b
+)
 
 rem Find the extended screen: the top-left corner of the first screen that is not the main one.
 set "TV_X="
