@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-07.5";
+const BOARD_VERSION = "2026-12-07.6";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2756,11 +2756,11 @@ body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-seri
 .bar button.ghost { background: transparent; color: #f0c864; }
 .bar .hint { flex: 1 1 320px; opacity: .85; }
 .page { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 12mm 12mm 10mm; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
-.top { display: flex; align-items: center; gap: 4mm; border-bottom: 1.2mm solid #d7a32a; padding-bottom: 4mm; }
+.top { display: flex; align-items: center; gap: 5mm; padding: 4mm 6mm; border-radius: 3mm; background: #2f281c; border-bottom: 1.2mm solid #d7a32a; color: #fff8e6; }
 .top img { height: 17mm; }
-.top p { margin: 0; font-size: 9pt; font-weight: 700; letter-spacing: .18em; color: #9a6a00; }
+.top p { margin: 0; font-size: 9pt; font-weight: 700; letter-spacing: .18em; color: #f0c864; }
 .top h1 { margin: 1mm 0 0; font-size: 24pt; line-height: 1.05; font-weight: 900; }
-.top h1 small { display: block; font-size: 13pt; font-weight: 600; color: #6b5d43; }
+.top h1 small { display: block; font-size: 13pt; font-weight: 600; color: #e9dcb8; }
 .how { margin: 4mm 0 3mm; padding: 3mm 4mm; border-radius: 3mm; background: #f6eed9; font-size: 11pt; line-height: 1.35; }
 .how q { font-weight: 800; quotes: "“" "”"; }
 .cols { columns: 2; column-gap: 6mm; }
@@ -2776,7 +2776,7 @@ body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-seri
 [contenteditable]:focus { box-shadow: 0 0 0 .6mm #2f6fbf; }
 .foot { margin-top: 3mm; font-size: 8.5pt; color: #6b5d43; }
 .sign { page: door; position: relative; width: 297mm; height: 210mm; margin: 14px auto; padding: 14mm 18mm; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: flex; flex-direction: column; border-bottom: 6mm solid #d7a32a; overflow: hidden; }
-.sign header { display: flex; align-items: center; gap: 4mm; font-size: 12pt; font-weight: 800; letter-spacing: .2em; color: #9a6a00; }
+.sign header { display: flex; align-items: center; gap: 5mm; margin: -14mm -18mm 0; padding: 5mm 18mm; background: #2f281c; border-bottom: 1.5mm solid #d7a32a; font-size: 13pt; font-weight: 800; letter-spacing: .2em; color: #f0c864; }
 .sign header img { height: 16mm; }
 .sign .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
 .sign .code { margin: 0; align-self: flex-start; padding: 1mm 5mm; border-radius: 3mm; background: #2f281c; color: #f0c864; font: 800 30pt Consolas, monospace; }
@@ -2791,7 +2791,7 @@ body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-seri
   .page, .sign { margin: 0; box-shadow: none; }
   .page { width: auto; min-height: 0; padding: 0; }
   /* The directory fits on one A4 page. */
-  .top img { height: 14mm; } .top h1 { font-size: 21pt; } .top h1 small { font-size: 11.5pt; }
+  .top { padding: 3mm 5mm; } .top img { height: 14mm; } .top h1 { font-size: 21pt; } .top h1 small { font-size: 11.5pt; }
   .how { margin: 3mm 0 2.5mm; padding: 2mm 3mm; font-size: 10pt; }
   .grp { margin-bottom: 2.5mm; } .grp h3 { font-size: 9.5pt; padding: .8mm 2.5mm; }
   .row { padding: 1mm 1mm; } .tv { font-size: 11.5pt; } .go { min-height: 6mm; font-size: 10.5pt; padding: .7mm 2mm; }
