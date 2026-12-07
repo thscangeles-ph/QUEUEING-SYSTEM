@@ -18,6 +18,8 @@ echo.
 choice /c YN /m "Remove all staff accounts"
 if errorlevel 2 exit /b
 echo Stopping the queue server...
+rem It runs with no window and starts itself again, so stop-queue-server.cmd stops it completely.
+if exist "stop-queue-server.cmd" call "stop-queue-server.cmd" %PORT%
 taskkill /fi "WINDOWTITLE eq THSC Queue Server*" /t /f >nul 2>nul
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 timeout /t 2 /nobreak >nul

@@ -59,6 +59,9 @@ echo.
 
 rem ---- 1. Stop the queue server ----
 echo  1. Stopping the queue server...
+rem It runs with no window and starts itself again, so stop-queue-server.cmd stops it completely.
+if exist "%ROOT%\local-server\stop-queue-server.cmd" call "%ROOT%\local-server\stop-queue-server.cmd" %PORT%
+if exist "%ROOT%\stop-queue-server.cmd" call "%ROOT%\stop-queue-server.cmd" %PORT%
 taskkill /fi "WINDOWTITLE eq THSC Queue Server*" /t /f >nul 2>nul
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 timeout /t 3 /nobreak >nul
