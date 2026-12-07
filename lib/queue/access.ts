@@ -18,7 +18,7 @@ export const ACCESS_AREAS: AccessArea[] = [
   { id: "cards", label: "🪪 Laminated cards", keys: ["cardsOn", "cardCount", "cardCounters", "cardLabel", "hmoCardsOn", "hmoCardCount", "hmoCardCounters", "hmoCardLabel"] },
   { id: "kiosk", label: "Kiosk & slip printer", keys: ["slipPrinter", "slipWidth"] },
   { id: "qr", label: "QR code poster and patient Wi-Fi", keys: ["qrAddress", "patientWifi"] },
-  { id: "display", label: "Display connection", keys: ["displayConnection"] },
+  { id: "display", label: "Display connection", keys: ["displayConnection", "serverTv"] },
   { id: "telegram", label: "🔔 Patient reminders (Telegram)", keys: ["sms"] },
   { id: "history", label: "📅 History and Excel reports", keys: [] },
   { id: "clearQueue", label: "🧹 Clear today's queue", keys: [] },

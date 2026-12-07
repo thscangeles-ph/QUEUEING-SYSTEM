@@ -192,6 +192,8 @@ export type Settings = {
   videoSound?: boolean;
   /** How the TV and other screens reach a clinic server: its Wi-Fi or its LAN cable (Ethernet) address. Missing means Wi-Fi. */
   displayConnection?: "wifi" | "lan";
+  /** false: the clinic server computer does not open the TV display on its extended screen (HDMI), e.g. when the TVs get the queue over the LAN. Missing means it does. */
+  serverTv?: boolean;
   /** Volume of the TV video's sound, 0–100; set from the front desk. Missing means 60. */
   videoVolume?: number;
   /** Where patients have their vital signs taken before a clinic (read on the TV); missing means "Vital Signs". */

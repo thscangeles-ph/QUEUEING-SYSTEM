@@ -26,7 +26,8 @@ SET UP (once per computer)
    On this computer itself, use http://localhost:3000
 
 EVERY DAY
-- Keep the minimized "THSC Queue Server" window open. If it was closed, double-click START-SERVER.cmd.
+- The queue server runs in the background with no window, so no one can close it by mistake. To check it, or to
+  start it if it stopped, double-click START-SERVER.cmd (or the THSC Queue Server icon).
 - After the TV is opened or refreshed, click once on it to turn its sound on
   (or use tv-setup\start-desk-and-tv.cmd, which needs no click).
 
