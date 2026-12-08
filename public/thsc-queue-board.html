@@ -443,6 +443,8 @@ tr.cancelled td { opacity: .55; }
 .soon-route .rs.here { background: #2f281c; border-color: #2f281c; color: #f0c864; font-weight: 700; } .soon-route .ar { color: #b8ab92; }
 .wlist.soon-list { max-height: 430px; overflow-y: auto; padding-right: 4px; }
 .wlist.served { max-height: 360px; overflow-y: auto; }
+/* Served here today: the number and name keep their width; the buttons go to the next line when there is no room. */
+.wlist.served li { flex-wrap: wrap; row-gap: 6px; justify-content: flex-end; } .wlist.served li .who { flex: 1 1 220px; min-width: 200px; } .wlist.served li .who b.mono { white-space: nowrap; }
 .wlist .pos { width: 22px; text-align: right; color: var(--primary); font-weight: 700; }
 .wlist .who { flex: 1; min-width: 0; }
 .wlist .who b { display: block; font-size: 18px; }
@@ -2503,7 +2505,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-08.4";
+const BOARD_VERSION = "2026-12-08.5";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
