@@ -1109,6 +1109,16 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       announce(state, { at: now, kind: "ticket", label: ticketLabel(visit, step.station), station: step.station });
       return { ok: true };
     }
+    case "uncall": {
+      // Undoes a call made by mistake: the patient waits again at this station, in their old place, without being called.
+      // The TV takes them off "Now serving" (it only shows patients being served).
+      const visit = findVisit(action.visitId);
+      const step = visit && currentStep(visit);
+      if (!visit || !step || step.status !== "called") return fail("That patient is not being called.");
+      step.status = "waiting";
+      step.calledAt = null;
+      return { ok: true, visitId: visit.id, label: ticketLabel(visit, step.station) };
+    }
     case "complete": {
       const visit = findVisit(action.visitId);
       if (!visit || !currentStep(visit)) return fail("That patient has no open service.");

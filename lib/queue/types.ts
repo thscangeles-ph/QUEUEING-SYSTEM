@@ -364,6 +364,7 @@ export type QueueAction =
   /** visitIds: call several patients in together (e.g. a family); the patients a station was serving are completed. */
   | { type: "call"; station: string; visitId?: string; visitIds?: string[] }
   | { type: "recall"; visitId: string }
+  | { type: "uncall"; visitId: string }
   | { type: "complete"; visitId: string; sendTo?: string; billing?: Billing }
   /** ⏱ Fasting / timed test: the patient comes back to this station after these minutes (5 to 180); completes the service being given here. */
   | { type: "setTimed"; visitId: string; station: string; minutes: number }

@@ -2108,6 +2108,16 @@ function run(state, action, now) {
             announce(state, { at: now, kind: "ticket", label: ticketLabel(visit, step.station), station: step.station });
             return { ok: true };
         }
+        case "uncall": {
+            // Undoes a call made by mistake: the patient waits again at this station, in their old place, without being called.
+            const visit = findVisit(action.visitId);
+            const step = visit && currentStep(visit);
+            if (!visit || !step || step.status !== "called")
+                return fail("That patient is not being called.");
+            step.status = "waiting";
+            step.calledAt = null;
+            return { ok: true, visitId: visit.id, label: ticketLabel(visit, step.station) };
+        }
         case "complete": {
             const visit = findVisit(action.visitId);
             if (!visit || !currentStep(visit))
@@ -2493,7 +2503,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-08.3";
+const BOARD_VERSION = "2026-12-08.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4432,7 +4442,9 @@ function downloadQueueReport(xlsx, state, now) {
   const stationSeen = {};
   function toneForNewPatients(code, waitingIds) {
     const before = stationSeen[code];
-    stationSeen[code] = new Set(waitingIds);
+    // Patients being served here count as seen, so one put back to waiting (↩ Back to waiting) is not "new".
+    const servingNow = code.startsWith("group:") ? [] : servingAt(state, code).map((v) => v.id);
+    stationSeen[code] = new Set([...waitingIds, ...servingNow]);
     const fresh = before ? waitingIds.filter((id) => !before.has(id)) : [];
     // ⏱ A timed test that is due always rings, even with the sound off.
     const timedFresh = fresh.some((id) => currentStep(state.visits.find((v) => v.id === id) ?? { steps: [] })?.timedDraw);
@@ -5252,7 +5264,7 @@ function downloadQueueReport(xlsx, state, now) {
     if (from < 0 || to === from) return Promise.resolve();
     return usersChange({ type: "move", id, to }, "Order saved.");
   }
-  const ACTIVITY_NAMES = { register: "Registered", arrive: "Issued a number", call: "Called", callReg: "Called to register", complete: "Completed", recall: "Called again", miss: "Did not respond", callBack: "Called back", callVitals: "Called for vital signs", vitalsDone: "Vital signs done", setRoute: "Changed a route", cancel: "Removed a number", updateVisit: "Changed a patient", updateSettings: "Saved System configuration", resetDay: "Cleared today's queue", moveInLine: "Moved in line", verify: "Verified a QR check-in" };
+  const ACTIVITY_NAMES = { register: "Registered", arrive: "Issued a number", call: "Called", callReg: "Called to register", complete: "Completed", recall: "Called again", uncall: "Back to waiting (called by mistake)", miss: "Did not respond", callBack: "Called back", callVitals: "Called for vital signs", vitalsDone: "Vital signs done", setRoute: "Changed a route", cancel: "Removed a number", updateVisit: "Changed a patient", updateSettings: "Saved System configuration", resetDay: "Cleared today's queue", moveInLine: "Moved in line", verify: "Verified a QR check-in" };
   async function mountUsers() {
     const box = $("#users");
     if (!box) return;
@@ -6629,7 +6641,7 @@ function downloadQueueReport(xlsx, state, now) {
                 <p class="who">${esc(v.name)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}</p>${procTags(v, code, true) ? `<p style="margin:6px 0 0">${procTags(v, code, true)}</p>` : ""}
                 ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
                 <p class="meta">${esc(nameOf(code))} · called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
-                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button></div>
+                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button><button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button></div>
                 ${sendMenu(v, others(code))}</div>`;
             }).join(`<hr style="border:0;border-top:1px solid #4a3d27;margin:18px 0">`) : `<p style="color:#e8dec7;font-size:17px;margin:20px 0 0">No patient called yet.</p>`}
           </section>
@@ -6717,7 +6729,7 @@ function downloadQueueReport(xlsx, state, now) {
                 <p class="meta">Called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${step.calls > 1 ? ` · called ${step.calls}×` : ""}${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 ${station.service === "cashier" && payItems(state, v).length ? `<div class="topay">💳 <b>To pay:</b> ${payItems(state, v).map(esc).join(" · ")}</div>` : ""}
                 ${station.service === "cashier" ? payNotes(state, v).map((n) => `<div class="paynote"><b>📝 Note from ${esc(n.station)}</b>${n.at ? ` <small>· ${formatTime(n.at)}</small>` : ""}<br>${esc(n.note)}</div>`).join("") : ""}
-                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button>${consult || charges.length ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
+                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button>${consult || charges.length ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
                 ${consult ? billingPanel(v, upcoming, cashier) : ""}${charges.length ? chargesPanel(v, cashier, charges) : ""}
                 ${timedBlock(v, station)}
                 ${sendMenu(v, others)}</div>`;
@@ -8217,6 +8229,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "callBack": dispatch({ type: "callBack", station, visitId: id }, (r) => `${r.label} called back — shown on the TV.`).then(warnIfSilent); break;
       case "recall": dispatch({ type: "recall", visitId: id }).then(warnIfSilent); break;
       case "miss": dispatch({ type: "miss", visitId: id }); break;
+      case "uncall": dispatch({ type: "uncall", visitId: id }, (r) => `${r.label} is back in the waiting line (not called).`); break;
       case "completeSend":
       case "complete": {
         if (act === "completeSend" && !sendChoice[id]) break;
