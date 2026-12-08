@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-07.6";
+const BOARD_VERSION = "2026-12-08.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2592,7 +2592,7 @@ img { height: 22mm; margin-top: 2mm; }
 <img src="${logoUrl}" alt="">
 <p class="c">${escapeHtml(clinic.toUpperCase())}</p>
 <p class="k">${escapeHtml(extra?.kicker ?? "Your queue number")}</p>
-<p class="n">${escapeHtml(label)}</p>
+<p class="n"${label.length > 9 ? ` style="font-size:${Math.max(18, Math.floor(306 / label.length))}pt"` : ""}>${escapeHtml(label)}</p>
 ${extra?.priority ? `<p class="p">PRIORITY LANE</p>` : ""}
 ${(extra?.lines ?? []).map((line) => `<p class="x">${escapeHtml(line)}</p>`).join("")}
 <p class="t">${escapeHtml(slipTime.format(new Date(issuedAt)))}</p>
@@ -5082,6 +5082,7 @@ function downloadQueueReport(xlsx, state, now) {
           !v.verified ? `<button class="btn sm" data-act="verify" data-id="${v.id}">Verify</button>` : "",
           status === "missed" ? `<button class="btn sm outline" data-act="requeue" data-id="${v.id}">Return to line</button>` : "",
           status === "expected" ? `<button class="btn sm" data-act="checkIn" data-id="${v.id}">✅ Arrived</button>` : "",
+          live && step ? `<button class="btn icon ghost" data-act="slipNow" data-id="${v.id}" title="Print a slip with this number (${esc(currentLabel(v))}) and where to go" aria-label="Print slip for ${esc(currentLabel(v))}">🖨</button>` : "",
           status !== "completed" && status !== "registration" ? `<button class="btn sm outline" data-act="message" data-id="${v.id}">${v.messagedAt ? "✓ Message sent" : "Copy message"}</button>` : "",
           `<button class="btn icon ghost" title="${v.priority ? "Remove priority" : "Mark as priority"}" aria-label="${v.priority ? "Remove priority" : "Mark as priority"}" data-act="priority" data-id="${v.id}" style="color:${v.priority ? "var(--gold)" : "inherit"}">${v.priority ? "★" : "☆"}</button>`,
           status !== "completed" ? `<button class="btn icon ghost" title="Cancel visit" aria-label="Cancel visit" data-act="cancel" data-id="${v.id}">✕</button>` : "",
@@ -7939,6 +7940,17 @@ function downloadQueueReport(xlsx, state, now) {
           if (view === "desk") updateDesk();
           if (print && !printSlip(r.label, Date.now(), LOGO, clinicNameOf(state.settings), choicePriority ? { priority: true } : null)) toast("Allow pop-ups for this file to print queue slips.", true);
         });
+        break;
+      }
+      case "slipNow": {
+        // The number the patient has now (e.g. PSP-01-PE for Pedia Echo), with the station the TV will call and the rest of the route.
+        const v = state.visits.find((x) => x.id === id);
+        const step = v && currentStep(v);
+        if (!step) break;
+        const place = stationName(state, step.station);
+        const next = v.steps.slice(v.steps.indexOf(step) + 1).filter((s) => s.status !== "done").map((s) => stationName(state, s.station));
+        const lines = [v.name, `${place}${step.procedures?.length ? `: ${step.procedures.join(", ")}` : ""}`, next.length ? `Next: ${next.join(" → ")}` : ""].filter(Boolean);
+        if (!printSlip(currentLabel(v), Date.now(), LOGO, clinicNameOf(state.settings), { kicker: "Your queue number", lines, priority: v.priority, message: `Please take a seat. When the TV says “Please proceed to ${place}”, go there. Keep this slip for every service today.` })) toast("The browser blocked the print window — allow pop-ups for this page.", true);
         break;
       }
       case "slip": {
