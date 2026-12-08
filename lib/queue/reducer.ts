@@ -373,8 +373,8 @@ export function cleanProcedures(list: unknown, max: number): string[] {
   }
   return result;
 }
-/** The numberings that can be printed ahead of time: regular, priority lane, HMO and the Clinic 1–3 walk-in numbers. */
-export const PREPRINT_GROUPS: readonly NumberGroup[] = ["R", "PL", "H", "P1", "P2", "P3"];
+/** The numberings that can be printed ahead of time: regular, priority lane, HMO, the Clinic 1–3 walk-in numbers and the scheduled procedures (PSP). */
+export const PREPRINT_GROUPS: readonly NumberGroup[] = ["R", "PL", "H", "P1", "P2", "P3", "S4"];
 /** The tag of a numbering without its dash ("" for the regular numbers): "PL", "HMO", "CL1" … */
 export const numberTagOf = (settings: Settings | undefined, group: NumberGroup) => (group === "R" ? "" : settings?.numberTags?.[group] || DEFAULT_NUMBER_TAGS[group]);
 /** A number as printed: "05", "PL-05", "HMO-05", "CL1-05". */
@@ -793,7 +793,7 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
     case "reserveNumbers": {
       // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
       const group = action.group;
-      if (!PREPRINT_GROUPS.includes(group)) return fail("Choose Regular, Priority lane, HMO or Clinic 1–3 numbers.");
+      if (!PREPRINT_GROUPS.includes(group)) return fail("Choose Regular, Priority lane, HMO, Clinic 1–3 or Procedures numbers.");
       const day = String(action.day ?? "");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < state.day) return fail("Choose today or a later day for the slips.");
       const from = Math.round(Number(action.from));
@@ -820,7 +820,7 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       // A patient hands in a pre-printed slip: its number joins Waiting to register.
       const group = action.group;
       const seq = Math.round(Number(action.seq));
-      if (!PREPRINT_GROUPS.includes(group) || !(seq >= 1 && seq <= 999)) return fail("Type the number on the slip, e.g. 05, PL-03 or HMO-02.");
+      if (!PREPRINT_GROUPS.includes(group) || !(seq >= 1 && seq <= 999)) return fail("Type the number on the slip, e.g. 05, PL-03, HMO-02 or PSP-04.");
       const label = groupLabel(state.settings, group, seq);
       if (!reservedSeqs(state, group).has(seq)) return fail(`${label} is not a pre-printed number for today. Check the date on the slip.`);
       if (numberTaken(state, group, seq)) return fail(`${label} has already arrived.`);

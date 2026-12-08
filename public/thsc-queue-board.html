@@ -1356,7 +1356,7 @@ function cleanProcedures(list, max) {
     return result;
 }
 /** The numberings that can be printed ahead of time: regular, priority lane, HMO and the Clinic 1–3 walk-in numbers. */
-const PREPRINT_GROUPS = ["R", "PL", "H", "P1", "P2", "P3"];
+const PREPRINT_GROUPS = ["R", "PL", "H", "P1", "P2", "P3", "S4"];
 /** The tag of a numbering without its dash ("" for the regular numbers): "PL", "HMO", "CL1" … */
 const numberTagOf = (settings, group) => (group === "R" ? "" : settings?.numberTags?.[group] || DEFAULT_NUMBER_TAGS[group]);
 /** A number as printed: "05", "PL-05", "HMO-05", "CL1-05". */
@@ -1715,7 +1715,7 @@ function run(state, action, now) {
             // Pre-printed numbers: printed ahead of time for a day, and kept for their slips.
             const group = action.group;
             if (!PREPRINT_GROUPS.includes(group))
-                return fail("Choose Regular, Priority lane, HMO or Clinic 1–3 numbers.");
+                return fail("Choose Regular, Priority lane, HMO, Clinic 1–3 or Procedures numbers.");
             const day = String(action.day ?? "");
             if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < state.day)
                 return fail("Choose today or a later day for the slips.");
@@ -1749,7 +1749,7 @@ function run(state, action, now) {
             const group = action.group;
             const seq = Math.round(Number(action.seq));
             if (!PREPRINT_GROUPS.includes(group) || !(seq >= 1 && seq <= 999))
-                return fail("Type the number on the slip, e.g. 05, PL-03 or HMO-02.");
+                return fail("Type the number on the slip, e.g. 05, PL-03, HMO-02 or PSP-04.");
             const label = groupLabel(state.settings, group, seq);
             if (!reservedSeqs(state, group).has(seq))
                 return fail(`${label} is not a pre-printed number for today. Check the date on the slip.`);
@@ -2493,7 +2493,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-08.2";
+const BOARD_VERSION = "2026-12-08.3";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3271,12 +3271,12 @@ function downloadQueueReport(xlsx, state, now) {
   const PREPRINT_KEY = "thsc-queue-preprint";
   const PREPRINT_PAPERS = [["a4", "A4 (210 × 297 mm)", 210, 297], ["letter", "Letter / Short bond (8.5 × 11 in)", 216, 279], ["long", "Long bond (8.5 × 13 in)", 216, 330], ["legal", "Legal (8.5 × 14 in)", 216, 356], ["a5", "A5 (148 × 210 mm)", 148, 210]];
   const PREPRINT_SLIPS = [["s", "Small", 50, 30], ["m", "Medium", 70, 45], ["l", "Large", 90, 60]];
-  const PREPRINT_STYLE = { R: ["", "#2f281c"], PL: ["PRIORITY LANE", "#9a6a00"], H: ["HMO PATIENT", "#5b3f8c"], P1: ["CLINIC 1", "#1d5a55"], P2: ["CLINIC 2", "#1d5a55"], P3: ["CLINIC 3", "#1d5a55"] };
+  const PREPRINT_STYLE = { R: ["", "#2f281c"], PL: ["PRIORITY LANE", "#9a6a00"], H: ["HMO PATIENT", "#5b3f8c"], P1: ["CLINIC 1", "#1d5a55"], P2: ["CLINIC 2", "#1d5a55"], P3: ["CLINIC 3", "#1d5a55"], S4: ["PROCEDURE", "#1d5a55"] };
   const PREPRINT_MARGIN = 8;
   let preprint = null; // the open dialog's choices, or null
   const addDay = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const longDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-  const groupName = (g) => (g === "R" ? "Regular" : g === "PL" ? "Priority lane" : g === "H" ? "HMO" : `${clinicOf(g)} walk-in`);
+  const groupName = (g) => (g === "R" ? "Regular" : g === "PL" ? "Priority lane" : g === "H" ? "HMO" : g === "S4" ? "Procedures" : `${clinicOf(g)} walk-in`);
   // Procedure slips (name, appointment, procedure) keep their own choices: they need a bigger slip.
   function preprintSaved(proc = false) {
     let saved = {};
@@ -3290,7 +3290,8 @@ function downloadQueueReport(xlsx, state, now) {
   /** The first number not printed yet for that day and numbering (and not given yet, for today). */
   function preprintFirstFree(day, group) {
     const kept = (state.reserved ?? []).filter((r) => r.day === day && r.group === group);
-    const after = kept.length ? Math.max(...kept.map((r) => r.to)) + 1 : 1;
+    const prereg = state.visits.filter((v) => v.expected && !v.cancelled && !v.clearedAt && sharedGroups(group).includes(numberGroup(v.kind))).map((v) => v.seq);
+    const after = Math.max(1, ...kept.map((r) => r.to + 1), ...prereg.map((seq) => seq + 1));
     return day === state.day ? Math.max(after, nextNumber(state, group)) : after;
   }
   /** Where the slips go on the paper: columns, rows and the centred start, in millimetres. */
@@ -3363,9 +3364,9 @@ function downloadQueueReport(xlsx, state, now) {
     const from = Math.round(Number(preprint.from)), to = Math.round(Number(preprint.to));
     return from >= 1 && to >= from && to <= 999 ? { from, to, count: to - from + 1 } : null;
   }
-  function openPreprint() {
-    if (isProcTab()) { preprint = { ...preprintSaved(true), proc: true, who: "expected" }; renderPreprint(); return; }
-    const group = PREPRINT_GROUPS.includes(tabGroup()) ? tabGroup() : "R";
+  function openPreprint(proc = false) {
+    if (proc) { preprint = { ...preprintSaved(true), proc: true, who: "expected" }; renderPreprint(); return; }
+    const group = isProcTab() ? "S4" : PREPRINT_GROUPS.includes(tabGroup()) ? tabGroup() : "R";
     const day = addDay(state.day, 1);
     const from = preprintFirstFree(day, group);
     preprint = { ...preprintSaved(), day, group, from, to: Math.min(999, from + 49) };
@@ -3480,7 +3481,7 @@ function downloadQueueReport(xlsx, state, now) {
     event.preventDefault();
     const input = $("#pre-num");
     const slip = parseSlipNumber(state.settings, input.value);
-    if (!slip) { toast("Type the number on the slip, e.g. 05, PL-03 or HMO-02.", true); input.focus(); return; }
+    if (!slip) { toast("Type the number on the slip, e.g. 05, PL-03, HMO-02 or PSP-04.", true); input.focus(); return; }
     dispatch({ type: "arrivePreprinted", group: slip.group, seq: slip.seq }, (r) => `${r.label} is in Waiting to register.`).then((r) => { if (r.ok) input.value = ""; input.focus(); });
   });
   document.addEventListener("input", (event) => {
@@ -4648,7 +4649,7 @@ function downloadQueueReport(xlsx, state, now) {
                 : isClinicTab()
                 ? `<div class="gen" style="grid-template-columns:1fr"><button class="btn" data-act="arrive" data-kind="${deskTab}" id="arr-clinic" style="background:var(--cat)">🎫 ${clinicOf(deskTab)} number</button></div><p style="margin:6px 0 0;font-size:12px;color:var(--muted)">For ${clinicOf(deskTab)} patients who were not pre-registered (${esc(prefixOf(state?.settings, deskTab))}…); pre-registered patients get ${esc(prefixOf(state?.settings, prescheduledKind(deskTab)))}… with 📅 Pre-register in Step 2. Both run on together (${esc(prefixOf(state?.settings, deskTab))}01, ${esc(prefixOf(state?.settings, prescheduledKind(deskTab)))}02, ${esc(prefixOf(state?.settings, deskTab))}03 …), so no two ${clinicOf(deskTab)} patients share a number.</p>`
                 : `<div class="gen" style="grid-template-columns:1fr"><button class="btn" data-act="arrive" data-kind="W" id="arr-reg">🎫 Queue number</button></div><p style="margin:6px 0 0;font-size:12px;color:var(--muted)">Walk-in or scheduled is chosen at registration.</p>`}
-              <div class="toggles${isProcTab() ? " hidden" : ""}"><button type="button" class="tog" id="arr-new" data-act="togArrNew" aria-pressed="false"><span class="box">✓</span><span><b>New patient</b><small>First visit to THSC</small></span></button><button type="button" class="tog" id="arr-prio" data-act="togArrPrio" aria-pressed="false"><span class="box">✓</span><span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></button></div><div class="gen-opts${isProcTab() ? " hidden" : ""}" style="justify-content:flex-end"><label><input type="checkbox" id="arr-print">Print a slip for each number</label></div>${isProcTab() ? `<div class="pre-row"><button type="button" class="btn sm outline" data-act="preprintOpen" title="Print the slips of the procedure patients on a sheet, to cut and hand out">🖨 Pre-printed numbers</button></div>` : `<div class="pre-row"><form class="pre-form" id="pre-form" autocomplete="off"><label for="pre-num" title="A patient hands in a pre-printed slip: type its number to put it in Waiting to register">🎟 Pre-printed slip</label><input id="pre-num" placeholder="e.g. ${esc(groupLabel(state?.settings, tabGroup(), 5))}"><button type="submit" class="btn sm">✅ Arrived</button></form><button type="button" class="btn sm outline" data-act="preprintOpen">🖨 Pre-printed numbers</button></div>`}
+              <div class="toggles${isProcTab() ? " hidden" : ""}"><button type="button" class="tog" id="arr-new" data-act="togArrNew" aria-pressed="false"><span class="box">✓</span><span><b>New patient</b><small>First visit to THSC</small></span></button><button type="button" class="tog" id="arr-prio" data-act="togArrPrio" aria-pressed="false"><span class="box">✓</span><span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></button></div><div class="gen-opts${isProcTab() ? " hidden" : ""}" style="justify-content:flex-end"><label><input type="checkbox" id="arr-print">Print a slip for each number</label></div>${isProcTab() ? `<div class="pre-row"><form class="pre-form" id="pre-form" autocomplete="off"><label for="pre-num" title="A patient hands in a pre-printed PSP slip: type its number to put it in Waiting to register">🎟 Pre-printed slip</label><input id="pre-num" placeholder="e.g. ${esc(groupLabel(state?.settings, "S4", 5))}"><button type="submit" class="btn sm">✅ Arrived</button></form><button type="button" class="btn sm outline" data-act="procSlipsOpen" title="Print the slips of today's procedure patients, with their names, on a sheet">🖨 Slips with names</button><button type="button" class="btn sm outline" data-act="preprintOpen" style="margin-left:0">🖨 Pre-printed numbers</button></div>` : `<div class="pre-row"><form class="pre-form" id="pre-form" autocomplete="off"><label for="pre-num" title="A patient hands in a pre-printed slip: type its number to put it in Waiting to register">🎟 Pre-printed slip</label><input id="pre-num" placeholder="e.g. ${esc(groupLabel(state?.settings, tabGroup(), 5))}"><button type="submit" class="btn sm">✅ Arrived</button></form><button type="button" class="btn sm outline" data-act="preprintOpen">🖨 Pre-printed numbers</button></div>`}
               <div id="newnum"></div>
               <p class="sub" id="reg-count"></p>
               <ul class="cards" id="arrivals"></ul>
@@ -8026,6 +8027,7 @@ function downloadQueueReport(xlsx, state, now) {
         break;
       }
       case "preprintOpen": openPreprint(); break;
+      case "procSlipsOpen": openPreprint(true); break;
       case "preprintClose": preprint = null; renderPreprint(); break;
       case "preprintCloseBg": if (event.target === el) { preprint = null; renderPreprint(); } break;
       case "preprintPrint": void printPreprint(); break;
