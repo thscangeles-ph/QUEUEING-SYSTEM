@@ -531,6 +531,7 @@ body.tv { background: #1f1a12; color: #fff; overflow: hidden; }
 .media-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: media; }
 .media-row { display: flex; gap: 8px; align-items: center; border: 1px solid #e8dfce; border-radius: 10px; padding: 6px 8px; counter-increment: media; }
 .media-row::before { content: counter(media); font: 700 12px/1 ui-monospace, monospace; color: var(--muted); min-width: 16px; text-align: right; }
+.media-row .drag-handle { order: -1; width: 24px; font-size: 18px; }
 .media-ico { flex: none; width: 44px; height: 30px; border-radius: 6px; display: grid; place-items: center; background: #b4233c; color: #fff; font-size: 13px; object-fit: cover; }
 img.media-ico { background: #000; }
 .media-main { flex: 1; min-width: 0; display: grid; gap: 2px; } .media-main input { width: 100%; } .media-main .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2505,7 +2506,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-08.5";
+const BOARD_VERSION = "2026-12-09.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4364,6 +4365,7 @@ function downloadQueueReport(xlsx, state, now) {
     rows.forEach((row) => { row.classList.remove("dragging", "shifting"); row.style.transform = ""; });
     if (moved) list.insertBefore(li, others[to] ?? null);
     if (list.dataset.dragList === "users") { if (moved) void usersMove(id, { to }); return; }
+    if (list.dataset.dragList === "media") { if (!(moved && moveMediaItem(Number(id), to))) renderMediaList(); return; }
     if (moved) dispatch(moveAction(list, id, { to }));
     else update();
   }
@@ -4375,6 +4377,7 @@ function downloadQueueReport(xlsx, state, now) {
     event.preventDefault();
     const id = handle.dataset.id;
     const kind = handle.closest("[data-drag-list]").dataset.dragList;
+    if (kind === "media") { const to = Number(id) + (event.key === "ArrowUp" ? -1 : 1); if (moveMediaItem(Number(id), to)) document.querySelector(`[data-drag-list="media"] .drag-handle[data-id="${to}"]`)?.focus(); return; }
     if (kind === "users") { void usersMove(id, { offset: event.key === "ArrowUp" ? -1 : 1 }).then(() => document.querySelector(`[data-drag-list="users"] .drag-handle[data-id="${id}"]`)?.focus()); return; }
     void dispatch(moveAction(handle.closest("[data-drag-list]"), id, { offset: event.key === "ArrowUp" ? -1 : 1 })).then(() => document.querySelector(`[data-drag-list="${kind}"] .drag-handle[data-id="${id}"]`)?.focus());
   });
@@ -5457,7 +5460,7 @@ function downloadQueueReport(xlsx, state, now) {
         <section class="panel"><div class="panel-h"><div><h2>TV video &amp; slideshow</h2><p>YouTube videos, YouTube playlists and pictures shown on the lobby TV while patients wait. YouTube needs internet.</p></div><button class="btn sm outline" data-act="openTv">TV display ↗</button></div>
           <div class="panel-b" style="display:grid;gap:10px">
             <div class="field">TV playlist<em>Plays from top to bottom, then starts again. Add YouTube video links, playlist links or the clinic's channel ID (starts with UC), and pictures for a slideshow. Leave empty to show the queue only.</em></div>
-            <ol class="media-list" id="media-list"></ol>
+            <ol class="media-list" id="media-list" data-drag-list="media"></ol>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="addYouTube">＋ YouTube video or playlist</button><button type="button" class="btn sm outline" data-act="addPicture">＋ Pictures from this computer</button><button type="button" class="btn sm outline" data-act="addPictureLink">＋ Picture link</button></div>
             <input type="file" accept="image/*" multiple id="picture-file" hidden>
             <p class="yt-hint" id="yt-hint"></p>
@@ -6208,13 +6211,15 @@ function downloadQueueReport(xlsx, state, now) {
     if (!box || !draft) return;
     const list = draft.tvMedia;
     const moveBtns = (i) => `<div class="media-btns"><button type="button" class="btn icon ghost" data-act="moveMedia" data-index="${i}" data-send="-1" ${i === 0 ? "disabled" : ""} title="Move up" aria-label="Move up">↑</button><button type="button" class="btn icon ghost" data-act="moveMedia" data-index="${i}" data-send="1" ${i === list.length - 1 ? "disabled" : ""} title="Move down" aria-label="Move down">↓</button><button type="button" class="btn icon ghost" data-act="removeMedia" data-index="${i}" title="Remove" aria-label="Remove">✕</button></div>`;
+    // ⠿ drag up or down (or ↑ ↓ on it) to change the order; the ↑ ↓ buttons still move one place.
+    const handle = (i) => (list.length > 1 ? `<button type="button" class="drag-handle" data-id="${i}" title="Drag up or down to change the order (or use the ↑ ↓ keys)" aria-label="Move item ${i + 1} of ${list.length}">⠿</button>` : "");
     box.innerHTML = list.length ? list.map((item, i) => {
       const hint = mediaHint(item);
       const hintLine = `<small class="yt-hint ${hint.ok ? "ok" : "err"}" data-media-hint="${i}">${esc(hint.text)}</small>`;
-      if (item.type === "youtube") return `<li class="media-row"><span class="media-ico" aria-hidden="true">▶</span><div class="media-main"><input type="text" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
+      if (item.type === "youtube") return `<li class="media-row" data-id="${i}">${handle(i)}<span class="media-ico" aria-hidden="true">▶</span><div class="media-main"><input type="text" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
       const thumb = item.src && !pictureError(item.src) ? `<img class="media-ico" src="${esc(pictureUrl(item.src))}" alt="">` : `<span class="media-ico" style="background:#6b5a35" aria-hidden="true">🖼</span>`;
       const main = UPLOADED_PICTURE.test(item.src) ? `<span class="name">🖼 ${esc(item.name || "Picture")}</span><small class="yt-hint ok">Picture · uploaded</small>` : `<input type="text" maxlength="500" value="${esc(item.src)}" placeholder="Paste a picture link (https://…jpg or .png)" data-media="src" data-index="${i}" aria-label="Picture link">${hintLine}`;
-      return `<li class="media-row">${thumb}<div class="media-main">${main}</div>${moveBtns(i)}</li>`;
+      return `<li class="media-row" data-id="${i}">${handle(i)}${thumb}<div class="media-main">${main}</div>${moveBtns(i)}</li>`;
     }).join("") : `<li class="media-empty">Nothing added yet. The TV shows the queue only.</li>`;
     box.querySelectorAll("[data-media]").forEach((input) => input.addEventListener("input", () => {
       const i = Number(input.dataset.index);
@@ -6227,6 +6232,14 @@ function downloadQueueReport(xlsx, state, now) {
       refreshDirty();
     }));
     showPlaylistHint();
+  }
+  /** Moves a TV playlist item to a new place (not saved until Save). */
+  function moveMediaItem(from, to) {
+    if (!draft || to < 0 || to >= draft.tvMedia.length || from === to) return false;
+    const [item] = draft.tvMedia.splice(from, 1);
+    draft.tvMedia.splice(to, 0, item);
+    renderMediaList(); refreshDirty();
+    return true;
   }
   function showPlaylistHint() {
     const hint = $("#yt-hint");
@@ -7978,14 +7991,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "addYouTube": draft.tvMedia.push({ type: "youtube", link: "" }); renderMediaList(); refreshDirty(); $(`#media-list [data-index="${draft.tvMedia.length - 1}"][data-media]`)?.focus(); break;
       case "addPictureLink": draft.tvMedia.push({ type: "picture", src: "" }); renderMediaList(); refreshDirty(); $(`#media-list [data-index="${draft.tvMedia.length - 1}"][data-media]`)?.focus(); break;
       case "addPicture": $("#picture-file").click(); break;
-      case "moveMedia": {
-        const from = Number(index);
-        const to = from + Number(send);
-        if (to < 0 || to >= draft.tvMedia.length) break;
-        [draft.tvMedia[from], draft.tvMedia[to]] = [draft.tvMedia[to], draft.tvMedia[from]];
-        renderMediaList(); refreshDirty();
-        break;
-      }
+      case "moveMedia": moveMediaItem(Number(index), Number(index) + Number(send)); break;
       case "removeMedia": draft.tvMedia.splice(Number(index), 1); renderMediaList(); refreshDirty(); break;
       case "resetDay": showClearDay(); break;
       case "cardsReset": {
