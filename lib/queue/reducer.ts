@@ -3,7 +3,7 @@ import { accessKeys } from "./access";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
-import { cleanTvMedia } from "./youtube";
+import { cleanTvMedia, type TvMedia } from "./youtube";
 
 export const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
@@ -661,7 +661,7 @@ function sanitizeSettings(input: Partial<Settings>, previous: Settings): Setting
   // A form from before the TV playlist existed sends only a YouTube link.
   const tvMedia = cleanTvMedia(input.tvMedia === undefined && input.youtube !== undefined ? { youtube: input.youtube } : { tvMedia: input.tvMedia ?? previous.tvMedia, youtube: previous.youtube });
   if (typeof tvMedia === "string") return tvMedia;
-  const youtube = tvMedia.find((item) => item.type === "youtube")?.link ?? "";
+  const youtube = tvMedia.find((item): item is Extract<TvMedia, { type: "youtube" }> => item.type === "youtube" && !item.off)?.link ?? "";
   const seconds = Math.round(Number(input.slideSeconds ?? previous.slideSeconds ?? 10));
   const slideSeconds = Number.isFinite(seconds) ? Math.min(120, Math.max(3, seconds)) : 10;
   const language = input.announceLanguage ?? previous.announceLanguage;

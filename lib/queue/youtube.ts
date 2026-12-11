@@ -36,8 +36,8 @@ export function parseYouTube(input: unknown): YouTubeEmbed | { error: string } |
 }
 
 /** One entry of the lobby TV's playlist: a YouTube link, or a picture shown for a few seconds (a slideshow). */
-/** `name` is the staff description shown in System configuration (not on the TV). */
-export type TvMedia = { type: "youtube"; link: string; name?: string } | { type: "picture"; src: string; name?: string };
+/** `name` is the staff description shown in System configuration (not on the TV); `off` keeps an item in the list without playing it. */
+export type TvMedia = { type: "youtube"; link: string; name?: string; off?: true } | { type: "picture"; src: string; name?: string; off?: true };
 
 export const MAX_TV_MEDIA = 30;
 /** A picture uploaded to the queue server (see app/api/media). */
@@ -71,14 +71,14 @@ export function cleanTvMedia(input: { tvMedia?: unknown; youtube?: unknown }): T
       if (!src) continue;
       const error = pictureError(src);
       if (error) return `TV playlist item ${index + 1}: ${error}`;
-      list.push({ type: "picture", src, name: String(item.name ?? "").trim().slice(0, 80) || undefined });
+      list.push({ type: "picture", src, name: String(item.name ?? "").trim().slice(0, 80) || undefined, ...(item.off ? { off: true as const } : {}) });
     } else {
       const link = String(item?.link ?? "").trim().slice(0, 300);
       if (!link) continue;
       const video = parseYouTube(link);
       if (video && "error" in video) return `TV playlist item ${index + 1}: ${video.error}`;
       const name = String(item?.name ?? "").trim().slice(0, 80);
-      list.push(name ? { type: "youtube", link, name } : { type: "youtube", link });
+      list.push({ type: "youtube", link, ...(name ? { name } : {}), ...(item?.off ? { off: true as const } : {}) });
     }
   }
   if (list.length > MAX_TV_MEDIA) return `The TV playlist can have up to ${MAX_TV_MEDIA} videos and pictures.`;
