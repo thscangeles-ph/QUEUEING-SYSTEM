@@ -2506,7 +2506,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-09.1";
+const BOARD_VERSION = "2026-12-11.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3110,11 +3110,17 @@ function downloadQueueReport(xlsx, state, now) {
   // Smart TV browsers (seen on an LG TV) run short of memory after hours of a YouTube video: only the video is still
   // drawn and the rest of the screen goes black. So the TV screen is rebuilt every hour (every 4 hours on a computer),
   // between calls, without reloading the page, so the sound stays on.
+  // With a playlist the rebuild waits until the video playing ends (see nextMedia), so no video is cut short; after
+  // 90 more minutes (e.g. a long YouTube playlist) it happens anyway, and the video goes on from where it was.
   let tvBuiltAt = Date.now();
+  const callJustMade = () => { const last = state.announcements[state.announcements.length - 1]; return Boolean(last && serverNow() - last.at < 120000); };
   setInterval(() => {
     if (view !== "display" || !state || Date.now() - tvBuiltAt < (SMART_TV ? 1 : 4) * 3600000) return;
-    const last = state.announcements[state.announcements.length - 1];
-    if (last && serverNow() - last.at < 120000) return;
+    if (callJustMade()) return;
+    if (JSON.parse(mountedVideo ?? "[]").length > 1) {
+      rebuildDue ||= Date.now();
+      if (Date.now() - rebuildDue < 90 * 60000) return;
+    }
     mount();
   }, 60000);
   // A TV screen that lost its queue panels (seen on smart TVs after the Wi-Fi dropped, with only the video left) is rebuilt.
@@ -7066,7 +7072,11 @@ function downloadQueueReport(xlsx, state, now) {
   let mountedVideo = null;
   let mediaIndex = 0;
   let mediaTimer;
-  let player = { talking: false, state: -1, playlist: null, index: 0 };
+  let player = { talking: false, state: -1, playlist: null, index: 0, time: 0 };
+  // Seconds into the video to start at when the TV screen is rebuilt in the middle of it (0: from the start).
+  let mediaResume = 0;
+  // When the hourly rebuild of the TV screen became due; with a playlist it waits until the video playing ends.
+  let rebuildDue = 0;
   // The video is muted while numbers are read out; videoSoundKey notices volume changes made at the front desk.
   let ducked = false;
   let videoSoundKey = "";
@@ -7118,6 +7128,12 @@ function downloadQueueReport(xlsx, state, now) {
     if (seen === undefined) seen = state.announcements[state.announcements.length - 1]?.id ?? null;
     // Remember this TV's area, so the plain address (or /tv) opens it next time.
     if (location.pathname.startsWith("/queue/display") || new URLSearchParams(location.search).has("tv")) writeSetting(TV_SCREEN_KEY, tvId() || null);
+    // Rebuilt with the same playlist (hourly, or after the Wi-Fi dropped): the item playing goes on, from where it was.
+    // A new or changed playlist starts at item 1.
+    const samePlaylist = mountedVideo !== null && currentVideo() === mountedVideo;
+    mediaResume = samePlaylist ? player.time || 0 : 0;
+    if (!samePlaylist) mediaIndex = 0;
+    rebuildDue = 0;
     mountedVideo = currentVideo();
     // TV layout: Next in line's width (its numbers grow with it), its side, and whether Now serving shows.
     const nextShare = layout.nextWidth ?? (mountedVideo ? 37 : 41);
@@ -7139,7 +7155,6 @@ function downloadQueueReport(xlsx, state, now) {
     </div><button class="sound-btn" id="sound-btn" data-act="startTv">🔊 Click anywhere to start: full screen, chime &amp; voice announcements</button>`;
     clearInterval(tvTimer);
     tvTimer = setInterval(() => { if (view === "display") tick(); else clearInterval(tvTimer); }, 1000);
-    mediaIndex = 0;
     showMedia();
     // The layout preview in System configuration: no sound, no "TV is open" reports, no start button.
     if (isPreview) { $("#sound-btn")?.remove(); return; }
@@ -7160,7 +7175,9 @@ function downloadQueueReport(xlsx, state, now) {
     const item = list[mediaIndex];
     if (item.type === "preview") { slot.innerHTML = `<div class="vid-preview">▶ Video &amp; pictures</div>`; return; }
     const single = list.length === 1;
-    player = { talking: false, state: -1, playlist: null, index: 0 };
+    const resume = mediaResume;
+    mediaResume = 0;
+    player = { talking: false, state: -1, playlist: null, index: 0, time: 0 };
     if (item.type === "picture") {
       slot.innerHTML = `<img class="slide" src="${esc(item.src)}" alt="">`;
       // A picture that will not load is skipped; a single picture just stays.
@@ -7170,12 +7187,21 @@ function downloadQueueReport(xlsx, state, now) {
     }
     // Alone in the playlist a video repeats by itself; with others it plays once, then the next item comes.
     let src = single ? item.src : item.src.replace("&loop=1", "").replace(/&playlist=[^&]*$/, "");
+    // Rebuilt in the middle of a video: start where it was (a YouTube playlist starts its first video again).
+    if (resume > 5 && !/[?&]list=|videoseries/.test(src)) src += `&start=${Math.floor(resume)}`;
     if (/^https?:$/.test(location.protocol)) src += `&origin=${encodeURIComponent(location.origin)}`;
     slot.innerHTML = `<iframe id="yt" src="${esc(videoFrameSrc(src))}" title="${esc(clinicNameOf(state.settings))} videos" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     const frame = slot.querySelector("iframe");
     frame.addEventListener("load", () => {
-      // Ask the player to report its state, so the TV knows when a video or playlist has ended.
-      [300, 1500, 4000].forEach((delay) => setTimeout(() => frame.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "yt", channel: "widget" }), "*"), delay));
+      // Ask the player to report its state, so the TV knows when a video or playlist has ended. A slow smart TV may
+      // take a while to get the player ready, so keep asking (for up to 2 minutes) until it answers.
+      const askedAt = Date.now();
+      const ask = () => {
+        if (!frame.isConnected || player.talking || Date.now() - askedAt > 120000) return;
+        frame.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "yt", channel: "widget" }), "*");
+        setTimeout(ask, 2500);
+      };
+      setTimeout(ask, 300);
       setTimeout(applyVideoSound, 1500);
     });
     // If the player never reports (e.g. YouTube is blocked), move on after 15 minutes.
@@ -7184,6 +7210,9 @@ function downloadQueueReport(xlsx, state, now) {
   function nextMedia() {
     if (view !== "display" || !mountedVideo) return;
     mediaIndex += 1;
+    player.time = 0;
+    // The hourly rebuild, now that the video has ended: the next item starts on the new screen.
+    if (rebuildDue && !callJustMade()) { mount(); return; }
     showMedia();
   }
   // Reports from the YouTube player: when the last video has ended (or will not play), the next item comes.
@@ -7193,9 +7222,11 @@ function downloadQueueReport(xlsx, state, now) {
     let data;
     try { data = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
     if (!data || typeof data.event !== "string") return;
-    player.talking = true;
-    if ((JSON.parse(mountedVideo ?? "[]")).length < 2) return;
+    // The first answer: the player is ready now, so set its sound (the earlier command may have come too soon).
+    if (!player.talking) { player.talking = true; applyVideoSound(); }
     const info = data.info && typeof data.info === "object" ? data.info : {};
+    if (typeof info.currentTime === "number") player.time = info.currentTime;
+    if ((JSON.parse(mountedVideo ?? "[]")).length < 2) return;
     if (Array.isArray(info.playlist)) player.playlist = info.playlist;
     if (typeof info.playlistIndex === "number") player.index = info.playlistIndex;
     const playerState = data.event === "onStateChange" ? data.info : info.playerState;
