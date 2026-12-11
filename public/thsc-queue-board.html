@@ -545,6 +545,11 @@ img.media-ico { background: #000; }
 .media-main input.media-link { font-size: 12.5px; color: var(--muted); padding-top: 5px; padding-bottom: 5px; }
 .media-main .media-sub { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12px; } .media-main .media-sub .yt-hint { margin: 0; }
 .media-btns { flex: none; display: flex; gap: 2px; }
+.media-play-check { flex: none; width: 40px; display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: var(--muted); cursor: pointer; user-select: none; }
+.media-play-check input { width: 22px; height: 22px; margin: 0; accent-color: #2f7d4f; cursor: pointer; }
+.media-row.off { background: #f6f2ea; border-style: dashed; }
+.media-row.off .media-ico, .media-row.off .media-main { opacity: .5; }
+.media-play-check .no, .media-row.off .media-play-check .yes { display: none; } .media-row.off .media-play-check .no { display: inline; color: #a0522d; }
 .media-empty { font-size: 13px; color: var(--muted); border: 1px dashed #e0d4bb; border-radius: 10px; padding: 10px 12px; margin: 0; }
 .vid .slide { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; animation: slide-in .8s ease-out; }
 @keyframes slide-in { from { opacity: 0; } to { opacity: 1; } }
@@ -914,7 +919,7 @@ function cleanTvMedia(input) {
             const error = pictureError(src);
             if (error)
                 return `TV playlist item ${index + 1}: ${error}`;
-            list.push({ type: "picture", src, name: String(item.name ?? "").trim().slice(0, 80) || undefined });
+            list.push({ type: "picture", src, name: String(item.name ?? "").trim().slice(0, 80) || undefined, ...(item.off ? { off: true } : {}) });
         }
         else {
             const link = String(item?.link ?? "").trim().slice(0, 300);
@@ -924,7 +929,7 @@ function cleanTvMedia(input) {
             if (video && "error" in video)
                 return `TV playlist item ${index + 1}: ${video.error}`;
             const name = String(item?.name ?? "").trim().slice(0, 80);
-            list.push(name ? { type: "youtube", link, name } : { type: "youtube", link });
+            list.push({ type: "youtube", link, ...(name ? { name } : {}), ...(item?.off ? { off: true } : {}) });
         }
     }
     if (list.length > MAX_TV_MEDIA)
@@ -1629,7 +1634,7 @@ function sanitizeSettings(input) {
     const tvMedia = cleanTvMedia(input);
     if (typeof tvMedia === "string")
         return tvMedia;
-    const youtube = tvMedia.find((item) => item.type === "youtube")?.link ?? "";
+    const youtube = tvMedia.find((item) => item.type === "youtube" && !item.off)?.link ?? "";
     const seconds = Math.round(Number(input.slideSeconds ?? 10));
     const slideSeconds = Number.isFinite(seconds) ? Math.min(120, Math.max(3, seconds)) : 10;
     const announceLanguage = input.announceLanguage === "en+fil" || input.announceLanguage === "fil" ? input.announceLanguage : "en";
@@ -2516,7 +2521,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-11.2";
+const BOARD_VERSION = "2026-12-11.3";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5004,7 +5009,7 @@ function downloadQueueReport(xlsx, state, now) {
     if (!box) return;
     const { videoSound } = state.settings;
     const volume = videoVolumeOf(state.settings);
-    const noVideo = !tvMediaOf(state.settings).some((item) => item.type === "youtube");
+    const noVideo = !tvMediaOf(state.settings).some((item) => item.type === "youtube" && !item.off);
     box.classList.toggle("off", !videoSound || noVideo);
     box.title = noVideo ? "No YouTube video is in the TV playlist. Add one in Settings." : "Volume of the YouTube video on the lobby TV. It is still muted while queue numbers are announced.";
     $("#tv-mute").textContent = videoSound ? "🔊 On" : "🔇 Off";
@@ -5475,7 +5480,7 @@ function downloadQueueReport(xlsx, state, now) {
           </div></section>
         <section class="panel media-panel"><div class="panel-h"><div><h2>TV video &amp; slideshow</h2><p>YouTube videos, YouTube playlists and pictures shown on the lobby TV while patients wait. YouTube needs internet.</p></div><button class="btn sm outline" data-act="openTv">TV display ↗</button></div>
           <div class="panel-b media-cols"><div class="media-play">
-            <div class="field">TV playlist<em>Plays from top to bottom, then starts again. Add YouTube video links, playlist links or the clinic's channel ID (starts with UC), and pictures for a slideshow. Give each one a short description so everyone knows what it is (only staff see it, not the TV). Leave empty to show the queue only.</em></div>
+            <div class="field">TV playlist<em>Plays from top to bottom, then starts again. Drag ⠿ to change the order. Uncheck <b>Play</b> to skip an item without removing it. Add YouTube video links, playlist links or the clinic's channel ID (starts with UC), and pictures for a slideshow. Give each one a short description so everyone knows what it is (only staff see it, not the TV). Leave empty to show the queue only.</em></div>
             <ol class="media-list" id="media-list" data-drag-list="media"></ol>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="addYouTube">＋ YouTube video or playlist</button><button type="button" class="btn sm outline" data-act="addPicture">＋ Pictures from this computer</button><button type="button" class="btn sm outline" data-act="addPictureLink">＋ Picture link</button></div>
             <input type="file" accept="image/*" multiple id="picture-file" hidden>
@@ -6237,7 +6242,10 @@ function downloadQueueReport(xlsx, state, now) {
     const box = $("#media-list");
     if (!box || !draft) return;
     const list = draft.tvMedia;
-    const moveBtns = (i) => `<div class="media-btns"><button type="button" class="btn icon ghost" data-act="moveMedia" data-index="${i}" data-send="-1" ${i === 0 ? "disabled" : ""} title="Move up" aria-label="Move up">↑</button><button type="button" class="btn icon ghost" data-act="moveMedia" data-index="${i}" data-send="1" ${i === list.length - 1 ? "disabled" : ""} title="Move down" aria-label="Move down">↓</button><button type="button" class="btn icon ghost" data-act="removeMedia" data-index="${i}" title="Remove" aria-label="Remove">✕</button></div>`;
+    // Drag ⠿ to change the order; ✕ removes the item.
+    const moveBtns = (i) => `<div class="media-btns"><button type="button" class="btn icon ghost" data-act="removeMedia" data-index="${i}" title="Remove from the playlist" aria-label="Remove item ${i + 1}">✕</button></div>`;
+    // Unchecked: stays in the list but the TV skips it.
+    const play = (i) => `<label class="media-play-check" title="Checked: plays on the TV. Unchecked: kept here but not played."><input type="checkbox" data-media-play="${i}"${list[i].off ? "" : " checked"} aria-label="Play item ${i + 1} on the TV"><span class="yes">Play</span><span class="no">Off</span></label>`;
     // ⠿ drag up or down (or ↑ ↓ on it) to change the order; the ↑ ↓ buttons still move one place.
     const handle = (i) => (list.length > 1 ? `<button type="button" class="drag-handle" data-id="${i}" title="Drag up or down to change the order (or use the ↑ ↓ keys)" aria-label="Move item ${i + 1} of ${list.length}">⠿</button>` : "");
     box.innerHTML = list.length ? list.map((item, i) => {
@@ -6245,9 +6253,9 @@ function downloadQueueReport(xlsx, state, now) {
       const hintLine = `<small class="yt-hint ${hint.ok ? "ok" : "err"}" data-media-hint="${i}">${esc(hint.text)}</small>`;
       // The description is for staff only (the TV never shows it).
       const desc = `<input type="text" class="media-desc" maxlength="80" value="${esc(item.name ?? "")}" placeholder="${item.type === "youtube" ? "Description, e.g. Heart-healthy food tips" : "Description, e.g. Clinic schedule"}" data-media="name" data-index="${i}" aria-label="Description of item ${i + 1}">`;
-      if (item.type === "youtube") return `<li class="media-row" data-id="${i}">${handle(i)}${mediaThumb(item)}<div class="media-main">${desc}<input type="text" class="media-link" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
+      if (item.type === "youtube") return `<li class="media-row${item.off ? " off" : ""}" data-id="${i}">${handle(i)}${play(i)}${mediaThumb(item)}<div class="media-main">${desc}<input type="text" class="media-link" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
       const main = UPLOADED_PICTURE.test(item.src) ? `<small class="yt-hint ok">✓ Picture · uploaded from this computer</small>` : `<input type="text" class="media-link" maxlength="500" value="${esc(item.src)}" placeholder="Paste a picture link (https://…jpg or .png)" data-media="src" data-index="${i}" aria-label="Picture link">${hintLine}`;
-      return `<li class="media-row" data-id="${i}">${handle(i)}${mediaThumb(item)}<div class="media-main">${desc}${main}</div>${moveBtns(i)}</li>`;
+      return `<li class="media-row${item.off ? " off" : ""}" data-id="${i}">${handle(i)}${play(i)}${mediaThumb(item)}<div class="media-main">${desc}${main}</div>${moveBtns(i)}</li>`;
     }).join("") : `<li class="media-empty">Nothing added yet. The TV shows the queue only.</li>`;
     if (!box.dataset.thumbs) {
       box.dataset.thumbs = "1";
@@ -6257,6 +6265,13 @@ function downloadQueueReport(xlsx, state, now) {
         if (img instanceof HTMLImageElement && img.classList.contains("media-ico")) img.outerHTML = img.dataset.kind === "youtube" ? `<span class="media-ico" aria-hidden="true">▶</span>` : `<span class="media-ico" style="background:#6b5a35" aria-hidden="true">🖼</span>`;
       }, true);
     }
+    box.querySelectorAll("[data-media-play]").forEach((input) => input.addEventListener("change", () => {
+      const item = draft.tvMedia[Number(input.dataset.mediaPlay)];
+      if (input.checked) delete item.off; else item.off = true;
+      input.closest(".media-row")?.classList.toggle("off", !input.checked);
+      showPlaylistHint();
+      refreshDirty();
+    }));
     box.querySelectorAll("[data-media]").forEach((input) => input.addEventListener("input", () => {
       const i = Number(input.dataset.index);
       const field = input.dataset.media;
@@ -6284,16 +6299,20 @@ function downloadQueueReport(xlsx, state, now) {
   function showPlaylistHint() {
     const hint = $("#yt-hint");
     if (!hint || !draft) return;
-    const filled = draft.tvMedia.filter((item) => (item.type === "picture" ? item.src : item.link));
-    const bad = filled.findIndex((item) => mediaError(item));
+    const all = draft.tvMedia.filter((item) => (item.type === "picture" ? item.src : item.link));
+    const bad = all.findIndex((item) => mediaError(item));
+    const filled = all.filter((item) => !item.off);
+    const skipped = all.length - filled.length;
     const videos = filled.filter((item) => item.type === "youtube").length;
     const pictures = filled.length - videos;
     const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const skipNote = skipped ? ` ${count(skipped, "item")} unchecked (not playing).` : "";
     hint.className = `yt-hint ${bad >= 0 ? "err" : "ok"}`;
-    hint.textContent = bad >= 0 ? `Item ${draft.tvMedia.indexOf(filled[bad]) + 1} needs a different link.`
-      : !filled.length ? ""
-      : filled.length === 1 ? `✓ ${videos ? "This video or playlist" : "This picture"} stays on the TV${videos ? ", muted and on repeat" : ""}.`
-      : `✓ ${[videos && count(videos, "YouTube item"), pictures && count(pictures, "picture")].filter(Boolean).join(" and ")} play on the TV one after another, then repeat.`;
+    hint.textContent = bad >= 0 ? `Item ${draft.tvMedia.indexOf(all[bad]) + 1} needs a different link.`
+      : !all.length ? ""
+      : !filled.length ? `Nothing is checked to play, so the TV shows the queue only.${skipNote}`
+      : filled.length === 1 ? `✓ Only ${videos ? "this video or playlist" : "this picture"} plays, and stays on the TV${videos ? ", muted and on repeat" : ""}.${skipNote}`
+      : `✓ ${[videos && count(videos, "YouTube item"), pictures && count(pictures, "picture")].filter(Boolean).join(" and ")} play on the TV one after another, then repeat.${skipNote}`;
   }
   /** Shrinks a picture to TV size (at most 1920 × 1080) as a JPEG, so it uploads and loads quickly. */
   async function shrinkPicture(file) {
@@ -7119,7 +7138,8 @@ function downloadQueueReport(xlsx, state, now) {
     // A TV can show only the pictures, or nothing (System configuration → TV screens → Playlist), e.g. an LG TV.
     const media = tvMediaChoice();
     if (media === "none") return [];
-    return tvMediaOf(state.settings).filter((item) => media !== "pictures" || item.type === "picture").flatMap((item) => {
+    // Unchecked items (Play off) stay in the list but are skipped.
+    return tvMediaOf(state.settings).filter((item) => !item.off && (media !== "pictures" || item.type === "picture")).flatMap((item) => {
       if (item.type === "picture") return item.src && !pictureError(item.src) ? [{ type: "picture", src: pictureUrl(item.src) }] : [];
       const video = parseYouTube(item.link);
       return video && !("error" in video) ? [{ type: "youtube", src: video.src }] : [];
@@ -8056,7 +8076,6 @@ function downloadQueueReport(xlsx, state, now) {
       case "addYouTube": draft.tvMedia.push({ type: "youtube", link: "" }); renderMediaList(); refreshDirty(); $(`#media-list [data-index="${draft.tvMedia.length - 1}"][data-media]`)?.focus(); break;
       case "addPictureLink": draft.tvMedia.push({ type: "picture", src: "" }); renderMediaList(); refreshDirty(); $(`#media-list [data-index="${draft.tvMedia.length - 1}"][data-media]`)?.focus(); break;
       case "addPicture": $("#picture-file").click(); break;
-      case "moveMedia": moveMediaItem(Number(index), Number(index) + Number(send)); break;
       case "removeMedia": draft.tvMedia.splice(Number(index), 1); renderMediaList(); refreshDirty(); break;
       case "resetDay": showClearDay(); break;
       case "cardsReset": {
