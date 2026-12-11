@@ -529,12 +529,21 @@ body.tv { background: #1f1a12; color: #fff; overflow: hidden; }
 .tiles.small { flex: none; padding: .8vw 1vw; } .tiles.small h2 { font-size: 1.1vw; margin-bottom: .6vh; } .tiles.small .tile { padding: 1.2vh .7vw; } .tiles.small .tile .s { font-size: .95vw; } .tiles.small .tile .num { font-size: 3vw; }
 .tv-right .tv-next { flex: 1; }
 .media-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: media; }
-.media-row { display: flex; gap: 8px; align-items: center; border: 1px solid #e8dfce; border-radius: 10px; padding: 6px 8px; counter-increment: media; }
+.media-panel { grid-column: 1 / -1; }
+.media-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px 24px; align-items: start; }
+.media-play, .media-side { display: grid; gap: 10px; min-width: 0; }
+.media-side { border-left: 1px solid #eee3cf; padding-left: 24px; }
+@media (max-width: 900px) { .media-cols { grid-template-columns: 1fr; } .media-side { border-left: 0; padding-left: 0; border-top: 1px solid #eee3cf; padding-top: 12px; } }
+.media-row { display: flex; gap: 10px; align-items: center; border: 1px solid #e8dfce; border-radius: 10px; padding: 8px 10px; counter-increment: media; background: #fff; }
 .media-row::before { content: counter(media); font: 700 12px/1 ui-monospace, monospace; color: var(--muted); min-width: 16px; text-align: right; }
 .media-row .drag-handle { order: -1; width: 24px; font-size: 18px; }
-.media-ico { flex: none; width: 44px; height: 30px; border-radius: 6px; display: grid; place-items: center; background: #b4233c; color: #fff; font-size: 13px; object-fit: cover; }
+.media-ico { flex: none; width: 112px; height: 63px; border-radius: 6px; display: grid; place-items: center; background: #b4233c; color: #fff; font-size: 22px; object-fit: cover; }
+.media-ico.list { font-size: 15px; font-weight: 700; text-align: center; line-height: 1.25; }
 img.media-ico { background: #000; }
-.media-main { flex: 1; min-width: 0; display: grid; gap: 2px; } .media-main input { width: 100%; } .media-main .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-main { flex: 1; min-width: 0; display: grid; gap: 4px; } .media-main input { width: 100%; }
+.media-main input.media-desc { font-weight: 700; font-size: 15px; }
+.media-main input.media-link { font-size: 12.5px; color: var(--muted); padding-top: 5px; padding-bottom: 5px; }
+.media-main .media-sub { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12px; } .media-main .media-sub .yt-hint { margin: 0; }
 .media-btns { flex: none; display: flex; gap: 2px; }
 .media-empty { font-size: 13px; color: var(--muted); border: 1px dashed #e0d4bb; border-radius: 10px; padding: 10px 12px; margin: 0; }
 .vid .slide { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; animation: slide-in .8s ease-out; }
@@ -914,7 +923,8 @@ function cleanTvMedia(input) {
             const video = parseYouTube(link);
             if (video && "error" in video)
                 return `TV playlist item ${index + 1}: ${video.error}`;
-            list.push({ type: "youtube", link });
+            const name = String(item?.name ?? "").trim().slice(0, 80);
+            list.push(name ? { type: "youtube", link, name } : { type: "youtube", link });
         }
     }
     if (list.length > MAX_TV_MEDIA)
@@ -2506,7 +2516,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-11.1";
+const BOARD_VERSION = "2026-12-11.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5463,17 +5473,18 @@ function downloadQueueReport(xlsx, state, now) {
             <div class="lay-preview" id="lay-preview"><iframe id="lay-frame" title="TV layout preview" tabindex="-1"></iframe></div>
             <p class="note" style="margin:0">Numbers always get smaller when they do not fit, so nothing is cut off. Click <b>Save configuration</b> to use this layout on the TVs.</p>
           </div></section>
-        <section class="panel"><div class="panel-h"><div><h2>TV video &amp; slideshow</h2><p>YouTube videos, YouTube playlists and pictures shown on the lobby TV while patients wait. YouTube needs internet.</p></div><button class="btn sm outline" data-act="openTv">TV display ↗</button></div>
-          <div class="panel-b" style="display:grid;gap:10px">
-            <div class="field">TV playlist<em>Plays from top to bottom, then starts again. Add YouTube video links, playlist links or the clinic's channel ID (starts with UC), and pictures for a slideshow. Leave empty to show the queue only.</em></div>
+        <section class="panel media-panel"><div class="panel-h"><div><h2>TV video &amp; slideshow</h2><p>YouTube videos, YouTube playlists and pictures shown on the lobby TV while patients wait. YouTube needs internet.</p></div><button class="btn sm outline" data-act="openTv">TV display ↗</button></div>
+          <div class="panel-b media-cols"><div class="media-play">
+            <div class="field">TV playlist<em>Plays from top to bottom, then starts again. Add YouTube video links, playlist links or the clinic's channel ID (starts with UC), and pictures for a slideshow. Give each one a short description so everyone knows what it is (only staff see it, not the TV). Leave empty to show the queue only.</em></div>
             <ol class="media-list" id="media-list" data-drag-list="media"></ol>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="addYouTube">＋ YouTube video or playlist</button><button type="button" class="btn sm outline" data-act="addPicture">＋ Pictures from this computer</button><button type="button" class="btn sm outline" data-act="addPictureLink">＋ Picture link</button></div>
             <input type="file" accept="image/*" multiple id="picture-file" hidden>
             <p class="yt-hint" id="yt-hint"></p>
+          </div><div class="media-side">
             <label class="field">Each picture shows for<span class="cfg-range"><input type="range" min="3" max="60" step="1" value="${esc(draft.slideSeconds ?? 10)}" data-set="slideSeconds" aria-label="Seconds per picture"><b class="mono" id="cfg-slide">${esc(draft.slideSeconds ?? 10)} s</b></span></label>
             <label class="check" style="border:0;padding:0"><input type="checkbox" ${draft.videoSound ? "checked" : ""} data-set="videoSound"><span>Play the video's sound <small>Muted automatically while queue numbers are announced</small></span></label>
             <label class="field">Video volume<span class="cfg-range"><input type="range" min="0" max="100" step="5" value="${volume}" data-set="videoVolume" aria-label="Video volume"><b class="mono" id="cfg-volume">${volume}%</b></span></label>
-          </div></section>
+          </div></div></section>
         <section class="panel"><div class="panel-h"><div><h2>Number tags</h2><p>The letters before the queue numbers, e.g. HMO in HMO-01. Regular numbers have no tag (01, 02 …).</p></div></div>
           <div class="panel-b" style="display:grid;gap:8px">
             <div class="tag-grid">${[["PL", "Priority lane"], ["H", "HMO patients"], ["P1", "Clinic 1"], ["P2", "Clinic 2"], ["P3", "Clinic 3"], ["S1", "Clinic 1 · pre-scheduled"], ["S2", "Clinic 2 · pre-scheduled"], ["S3", "Clinic 3 · pre-scheduled"], ["S4", "Procedures · pre-scheduled"]].map(([group, label]) => `<label class="tag-row"><span>${label}</span><input type="text" class="mono" maxlength="5" spellcheck="false" value="${esc(draft.numberTags?.[group] || DEFAULT_NUMBER_TAGS[group])}" data-tag="${group}" aria-label="Tag for ${label}"><b class="mono" data-tag-preview="${group}"></b></label>`).join("")}</div>
@@ -6212,6 +6223,16 @@ function downloadQueueReport(xlsx, state, now) {
     const video = parseYouTube(item.link);
     return { ok: true, text: !video ? "" : `✓ ${video.kind === "channel" ? "Channel uploads" : video.kind === "playlist" ? "YouTube playlist" : "YouTube video"}` };
   }
+  /** The small picture in a TV playlist row: the YouTube video's thumbnail (needs internet), or the picture itself. */
+  function mediaThumb(item) {
+    if (item.type === "youtube") {
+      const video = parseYouTube(item.link);
+      const id = video?.kind === "video" ? /\/embed\/([A-Za-z0-9_-]+)/.exec(video.src)?.[1] : "";
+      if (id) return `<img class="media-ico" data-kind="youtube" src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" alt="" loading="lazy">`;
+      return video?.kind === "playlist" || video?.kind === "channel" ? `<span class="media-ico list" aria-hidden="true">▶<br>${video.kind === "channel" ? "Channel" : "Playlist"}</span>` : `<span class="media-ico" aria-hidden="true">▶</span>`;
+    }
+    return item.src && !pictureError(item.src) ? `<img class="media-ico" data-kind="picture" src="${esc(pictureUrl(item.src))}" alt="">` : `<span class="media-ico" style="background:#6b5a35" aria-hidden="true">🖼</span>`;
+  }
   function renderMediaList() {
     const box = $("#media-list");
     if (!box || !draft) return;
@@ -6222,14 +6243,27 @@ function downloadQueueReport(xlsx, state, now) {
     box.innerHTML = list.length ? list.map((item, i) => {
       const hint = mediaHint(item);
       const hintLine = `<small class="yt-hint ${hint.ok ? "ok" : "err"}" data-media-hint="${i}">${esc(hint.text)}</small>`;
-      if (item.type === "youtube") return `<li class="media-row" data-id="${i}">${handle(i)}<span class="media-ico" aria-hidden="true">▶</span><div class="media-main"><input type="text" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
-      const thumb = item.src && !pictureError(item.src) ? `<img class="media-ico" src="${esc(pictureUrl(item.src))}" alt="">` : `<span class="media-ico" style="background:#6b5a35" aria-hidden="true">🖼</span>`;
-      const main = UPLOADED_PICTURE.test(item.src) ? `<span class="name">🖼 ${esc(item.name || "Picture")}</span><small class="yt-hint ok">Picture · uploaded</small>` : `<input type="text" maxlength="500" value="${esc(item.src)}" placeholder="Paste a picture link (https://…jpg or .png)" data-media="src" data-index="${i}" aria-label="Picture link">${hintLine}`;
-      return `<li class="media-row" data-id="${i}">${handle(i)}${thumb}<div class="media-main">${main}</div>${moveBtns(i)}</li>`;
+      // The description is for staff only (the TV never shows it).
+      const desc = `<input type="text" class="media-desc" maxlength="80" value="${esc(item.name ?? "")}" placeholder="${item.type === "youtube" ? "Description, e.g. Heart-healthy food tips" : "Description, e.g. Clinic schedule"}" data-media="name" data-index="${i}" aria-label="Description of item ${i + 1}">`;
+      if (item.type === "youtube") return `<li class="media-row" data-id="${i}">${handle(i)}${mediaThumb(item)}<div class="media-main">${desc}<input type="text" class="media-link" maxlength="300" value="${esc(item.link)}" placeholder="Paste a YouTube video or playlist link" data-media="link" data-index="${i}" aria-label="YouTube link">${hintLine}</div>${moveBtns(i)}</li>`;
+      const main = UPLOADED_PICTURE.test(item.src) ? `<small class="yt-hint ok">✓ Picture · uploaded from this computer</small>` : `<input type="text" class="media-link" maxlength="500" value="${esc(item.src)}" placeholder="Paste a picture link (https://…jpg or .png)" data-media="src" data-index="${i}" aria-label="Picture link">${hintLine}`;
+      return `<li class="media-row" data-id="${i}">${handle(i)}${mediaThumb(item)}<div class="media-main">${desc}${main}</div>${moveBtns(i)}</li>`;
     }).join("") : `<li class="media-empty">Nothing added yet. The TV shows the queue only.</li>`;
+    if (!box.dataset.thumbs) {
+      box.dataset.thumbs = "1";
+      // No internet or a removed video: show the plain icon instead of a broken picture.
+      box.addEventListener("error", (event) => {
+        const img = event.target;
+        if (img instanceof HTMLImageElement && img.classList.contains("media-ico")) img.outerHTML = img.dataset.kind === "youtube" ? `<span class="media-ico" aria-hidden="true">▶</span>` : `<span class="media-ico" style="background:#6b5a35" aria-hidden="true">🖼</span>`;
+      }, true);
+    }
     box.querySelectorAll("[data-media]").forEach((input) => input.addEventListener("input", () => {
       const i = Number(input.dataset.index);
-      draft.tvMedia[i][input.dataset.media] = input.value.trim();
+      const field = input.dataset.media;
+      draft.tvMedia[i][field] = input.value.trim();
+      if (field === "name") { refreshDirty(); return; }
+      const thumb = input.closest(".media-row")?.querySelector(".media-ico");
+      if (thumb) thumb.outerHTML = mediaThumb(draft.tvMedia[i]);
       const hint = mediaHint(draft.tvMedia[i]);
       const line = box.querySelector(`[data-media-hint="${i}"]`);
       line.className = `yt-hint ${hint.ok ? "ok" : "err"}`;

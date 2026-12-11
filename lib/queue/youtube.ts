@@ -36,7 +36,8 @@ export function parseYouTube(input: unknown): YouTubeEmbed | { error: string } |
 }
 
 /** One entry of the lobby TV's playlist: a YouTube link, or a picture shown for a few seconds (a slideshow). */
-export type TvMedia = { type: "youtube"; link: string } | { type: "picture"; src: string; name?: string };
+/** `name` is the staff description shown in System configuration (not on the TV). */
+export type TvMedia = { type: "youtube"; link: string; name?: string } | { type: "picture"; src: string; name?: string };
 
 export const MAX_TV_MEDIA = 30;
 /** A picture uploaded to the queue server (see app/api/media). */
@@ -76,7 +77,8 @@ export function cleanTvMedia(input: { tvMedia?: unknown; youtube?: unknown }): T
       if (!link) continue;
       const video = parseYouTube(link);
       if (video && "error" in video) return `TV playlist item ${index + 1}: ${video.error}`;
-      list.push({ type: "youtube", link });
+      const name = String(item?.name ?? "").trim().slice(0, 80);
+      list.push(name ? { type: "youtube", link, name } : { type: "youtube", link });
     }
   }
   if (list.length > MAX_TV_MEDIA) return `The TV playlist can have up to ${MAX_TV_MEDIA} videos and pictures.`;
