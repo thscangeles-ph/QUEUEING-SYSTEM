@@ -506,6 +506,9 @@ body.tv { background: #1f1a12; color: #fff; overflow: hidden; }
 /* TV layout: Next in line on the left, and the Now serving boxes hidden (the video or the call gets the room). */
 .tv-body.next-left { direction: rtl; } .tv-body.next-left > * { direction: ltr; }
 .tv-body.no-serving #tiles { display: none; }
+.vid-offline { position: absolute; inset: 0; display: grid; place-content: center; gap: 1.2vh; padding: 0 4vw; text-align: center; background: #1f1a12; color: #f4e8c7; }
+.vid-offline b { font-size: 2vw; } .vid-offline small { font-size: 1.2vw; color: #b9aa88; }
+.vid-note { position: absolute; left: .8vw; bottom: 1vh; background: rgba(20, 16, 10, .72); color: #f4e8c7; font-size: .95vw; font-weight: 600; padding: .5vh .7vw; border-radius: .5vw; }
 .vid-preview { position: absolute; inset: 0; display: grid; place-items: center; background: repeating-linear-gradient(45deg, #1f1a12, #1f1a12 14px, #2a2318 14px, #2a2318 28px); color: #8c7f66; font-size: 2.4vw; font-weight: 700; }
 .nl .l b { background: #3a3022; border-radius: .5vw; padding: .3vh .55vw; font-size: 2.1vw; } .nl .l i { color: #5c4b2d; font-style: normal; font-size: 1.5vw; } .nl .l span { color: #cbbd9d; font-size: 1.2vw; }
 .tv-foot { display: flex; align-items: center; gap: 12px; background: var(--brown); border-top: 1px solid var(--brown-2); padding: 1.2vh 0; overflow: hidden; }
@@ -2521,7 +2524,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-11.3";
+const BOARD_VERSION = "2026-12-12.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -7130,6 +7133,20 @@ function downloadQueueReport(xlsx, state, now) {
   let mediaResume = 0;
   // When the hourly rebuild of the TV screen became due; with a playlist it waits until the video playing ends.
   let rebuildDue = 0;
+  // When this TV last found YouTube out of reach (no internet): videos are skipped for a minute, then checked again.
+  let ytDownAt = 0;
+  // Counts showMedia calls, so a late answer about an item that is no longer on screen is ignored.
+  let mediaToken = 0;
+  /** Checks whether this TV can reach YouTube (a tiny picture from youtube.com); answers ok true or false within 12 s. */
+  function probeYouTube(done) {
+    const img = new Image();
+    let finished = false;
+    const end = (ok) => { if (finished) return; finished = true; clearTimeout(timer); img.onload = img.onerror = null; done(ok); };
+    const timer = setTimeout(() => end(false), 12000);
+    img.onload = () => end(true);
+    img.onerror = () => end(false);
+    img.src = `https://www.youtube.com/favicon.ico?t=${Date.now()}`;
+  }
   // The video is muted while numbers are read out; videoSoundKey notices volume changes made at the front desk.
   let ducked = false;
   let videoSoundKey = "";
@@ -7222,6 +7239,7 @@ function downloadQueueReport(xlsx, state, now) {
   /** Shows the TV playlist's current item; videos and playlists play to the end, pictures stay for slideSeconds. */
   function showMedia() {
     clearTimeout(mediaTimer);
+    const token = ++mediaToken;
     const slot = document.getElementById("media-slot");
     const list = mountedVideo ? JSON.parse(mountedVideo) : [];
     if (!slot || !list.length) return;
@@ -7233,10 +7251,27 @@ function downloadQueueReport(xlsx, state, now) {
     mediaResume = 0;
     player = { talking: false, state: -1, playlist: null, index: 0, time: 0 };
     if (item.type === "picture") {
-      slot.innerHTML = `<img class="slide" src="${esc(item.src)}" alt="">`;
+      // While YouTube is out of reach, a small note tells the staff why the videos are skipped.
+      slot.innerHTML = `<img class="slide" src="${esc(item.src)}" alt="">${ytDownAt ? `<span class="vid-note">📶 No internet: videos skipped for now</span>` : ""}`;
       // A picture that will not load is skipped; a single picture just stays.
       slot.querySelector("img").addEventListener("error", () => { if (!single) mediaTimer = setTimeout(nextMedia, 3000); });
       if (!single) mediaTimer = setTimeout(nextMedia, Math.min(120, Math.max(3, Number(state.settings.slideSeconds) || 10)) * 1000);
+      return;
+    }
+    // No internet (YouTube out of reach): show the pictures instead of a black screen; with only videos, a note.
+    const hasPictures = list.some((other) => other.type === "picture");
+    const skipVideo = () => {
+      if (hasPictures) { mediaTimer = setTimeout(nextMedia, 0); return; }
+      slot.innerHTML = `<div class="vid-offline"><b>📶 The videos will play when the internet is back.</b><small>This TV cannot reach YouTube right now. It checks again every minute.</small></div>`;
+      mediaTimer = setTimeout(showMedia, 60000);
+    };
+    if (ytDownAt) {
+      if (Date.now() - ytDownAt < 60000) { skipVideo(); return; }
+      // A minute later: check again, keeping the picture (or note) on screen meanwhile.
+      probeYouTube((ok) => {
+        if (token !== mediaToken) return;
+        if (ok) { ytDownAt = 0; showMedia(); } else { ytDownAt = Date.now(); skipVideo(); }
+      });
       return;
     }
     // Alone in the playlist a video repeats by itself; with others it plays once, then the next item comes.
@@ -7257,6 +7292,17 @@ function downloadQueueReport(xlsx, state, now) {
       };
       setTimeout(ask, 300);
       setTimeout(applyVideoSound, 1500);
+    });
+    // Meanwhile check that YouTube can be reached. When it cannot and the player has not answered after 20 s,
+    // this TV has no internet: skip the videos for now. (A player that answers is playing, so it is never cut.)
+    const mountedAt = Date.now();
+    probeYouTube((ok) => {
+      if (ok) { ytDownAt = 0; return; }
+      setTimeout(() => {
+        if (token !== mediaToken || player.talking) return;
+        ytDownAt = Date.now();
+        skipVideo();
+      }, Math.max(0, 20000 - (Date.now() - mountedAt)));
     });
     // If the player never reports (e.g. YouTube is blocked), move on after 15 minutes.
     if (!single) mediaTimer = setTimeout(() => { if (!player.talking) nextMedia(); }, 15 * 60000);
