@@ -522,6 +522,9 @@ body.tv { background: #1f1a12; color: #fff; overflow: hidden; }
 .tv-body.video .tv-left, .tv-right { display: flex; flex-direction: column; gap: 1.2vw; min-height: 0; }
 .vid { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 1.2vw; border: 1px solid var(--brown-2); background: #000; }
 .vid iframe { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; }
+/* The TV video takes no mouse: a pointer (or a mouse jiggler) over it stays hidden, YouTube never shows its
+   pause button or title for a hover, and a click on the video reaches the TV page (e.g. "Click anywhere to start"). */
+body.tv .vid iframe { pointer-events: none; }
 .vid-over { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; background: rgba(31,26,18,.85); text-align: center; }
 .vid-over > div { max-width: 94%; min-width: 0; box-sizing: border-box; text-align: center; border-radius: 1.5vw; border: .25vw solid var(--gold-2); background: #4a3612; padding: 4vh 4vw; animation: pulse 1.6s ease-out 6; }
 .vid-over .k { color: var(--gold-2); text-transform: uppercase; letter-spacing: .2em; font-weight: 700; font-size: 1.6vw; margin: 0; }
@@ -2524,7 +2527,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-12.1";
+const BOARD_VERSION = "2026-12-12.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
