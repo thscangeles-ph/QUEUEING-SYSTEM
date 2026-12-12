@@ -2527,7 +2527,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-12.2";
+const BOARD_VERSION = "2026-12-12.3";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3282,6 +3282,8 @@ function downloadQueueReport(xlsx, state, now) {
   }
   function mount() {
     const r = route();
+    // Leaving the TV display: give the mouse pointer back (it was hidden with pointer lock).
+    if (r.name !== "display" && document.pointerLockElement) document.exitPointerLock?.();
     // System configuration asks for its PIN again every time it is opened.
     if (r.name !== "config") configUnlocked = null;
     if (r.name === "admin") { view = "admin"; document.body.className = ""; document.title = "Administrator · THSC Queue Board"; mountAdminSetup(); refreshSync(); return; }
@@ -7778,7 +7780,19 @@ function downloadQueueReport(xlsx, state, now) {
   /** One click on the TV: sound on, and full screen on whichever screen this window is on. */
   function startTv() {
     setSound(true);
+    // The pointer first: asking for full screen uses up the click, so the pointer lock could not come after it.
+    hideTvPointer();
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }
+  /** Hides the mouse pointer on the TV (pointer lock), so a mouse jiggler or remote pointer does not show over the
+   * screen. Browsers allow it only right after a click or key press; Esc gives the pointer back on a computer.
+   * A TV whose browser does not support it simply keeps its pointer. */
+  function hideTvPointer(retry = true) {
+    const root = document.documentElement;
+    if (view !== "display" || document.pointerLockElement || !root.requestPointerLock) return;
+    try { root.requestPointerLock()?.catch?.(() => undefined); } catch { /* refused: tried again below */ }
+    // Right after full screen starts the browser may still refuse: try once more a moment later.
+    if (retry) setTimeout(() => { if (!document.pointerLockElement) hideTvPointer(false); }, 700);
   }
   // On the TV, the buttons at the bottom appear for 10 seconds when the remote, keyboard or mouse is used.
   let tvControlsTimer;
@@ -7797,10 +7811,15 @@ function downloadQueueReport(xlsx, state, now) {
     if (moved >= 80) { lastMouse = null; showTvControls(); }
   }, { passive: true });
   // The remote's OK button (Enter) also starts sound and full screen, on TVs whose browser sends no click for it.
-  document.addEventListener("keydown", (event) => { if (view === "display" && event.key === "Enter" && (!sound || !document.fullscreenElement)) startTv(); });
+  document.addEventListener("keydown", (event) => {
+    if (view !== "display" || event.key !== "Enter") return;
+    if (!sound || !document.fullscreenElement) startTv(); else hideTvPointer();
+  });
   // On the TV, a click anywhere (not just the gold button) starts full screen and sound.
   document.addEventListener("click", (event) => {
-    if (view === "display" && !event.target.closest("[data-act]") && (!sound || !document.fullscreenElement)) startTv();
+    if (view !== "display" || event.target.closest("[data-act]")) return;
+    // Every click on the TV also hides the pointer again (e.g. after Esc).
+    if (!sound || !document.fullscreenElement) startTv(); else hideTvPointer();
   });
 
   // ---------- Actions ----------
