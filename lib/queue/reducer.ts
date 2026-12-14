@@ -749,12 +749,22 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
       const timedBefore = new Set((prev.timed ?? []).map((entry) => entry.setAt));
       for (const entry of visit.timed ?? []) if (!timedBefore.has(entry.setAt)) add("timed", { station: entry.station, detail: `${entry.minutes} min` });
       const prevSteps = new Map(prev.steps.map((step) => [step.id, step]));
+      // A timed test that is no longer waiting: the time was up (the patient is back in that line) or it was cancelled.
+      const timedBack = new Set<string>();
+      for (const entry of prev.timed ?? []) {
+        if ((visit.timed ?? []).some((other) => other.setAt === entry.setAt || other.station === entry.station)) continue;
+        const back = visit.steps.some((step) => step.station === entry.station && step.status !== "done" && prevSteps.get(step.id)?.queuedAt !== step.queuedAt);
+        if (back) timedBack.add(entry.station);
+        add(back ? "timedback" : "timedcancel", { station: entry.station });
+        // The time running out is automatic, not a staff member's doing.
+        if (back) delete events[events.length - 1].by;
+      }
       const finished = visit.steps.some((step) => step.status === "done" && prevSteps.get(step.id)?.status !== "done");
       visit.steps.forEach((step, index) => {
         const was = prevSteps.get(step.id);
         if (!was) {
           if (step.status === "called") add("calledback", { station: step.station });
-          else if (!finished && !justRegistered) add("added", { station: step.station });
+          else if (!finished && !justRegistered && !timedBack.has(step.station)) add("added", { station: step.station });
           return;
         }
         if (step.vitalsCalledAt && step.vitalsCalledAt !== was.vitalsCalledAt) add("vitalscalled", { station: step.station });

@@ -1773,13 +1773,24 @@ function logChanges(before, after, now, by) {
                 if (!timedBefore.has(entry.setAt))
                     add("timed", { station: entry.station, detail: `${entry.minutes} min` });
             const prevSteps = new Map(prev.steps.map((step) => [step.id, step]));
+            const timedBack = new Set();
+            for (const entry of prev.timed ?? []) {
+                if ((visit.timed ?? []).some((other) => other.setAt === entry.setAt || other.station === entry.station))
+                    continue;
+                const back = visit.steps.some((step) => step.station === entry.station && step.status !== "done" && prevSteps.get(step.id)?.queuedAt !== step.queuedAt);
+                if (back)
+                    timedBack.add(entry.station);
+                add(back ? "timedback" : "timedcancel", { station: entry.station });
+                if (back)
+                    delete events[events.length - 1].by;
+            }
             const finished = visit.steps.some((step) => step.status === "done" && prevSteps.get(step.id)?.status !== "done");
             visit.steps.forEach((step, index) => {
                 const was = prevSteps.get(step.id);
                 if (!was) {
                     if (step.status === "called")
                         add("calledback", { station: step.station });
-                    else if (!finished && !justRegistered)
+                    else if (!finished && !justRegistered && !timedBack.has(step.station))
                         add("added", { station: step.station });
                     return;
                 }
@@ -2696,7 +2707,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.10";
+const BOARD_VERSION = "2026-12-14.11";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4223,7 +4234,7 @@ function downloadQueueReport(xlsx, state, now) {
   const VISIT_EVENTS = {
     number: ["🎫", "Queue number given"], preregistered: ["📅", "Pre-registered"], arrived: ["🚶", "Arrived (pre-registered)"], regcalled: ["📢", "Called to register", "call"],
     registered: ["📝", "Registered"], verified: ["✔", "QR check-in verified"], priority: ["⭐", "Priority lane"], edited: ["✎", "Details edited"],
-    messaged: ["💬", "Queue message sent"], telegram: ["📨", "Telegram reminder sent"], telegramfail: ["⚠", "Telegram reminder not sent", "warn"], timed: ["⏱", "Timed test: come back in"],
+    messaged: ["💬", "Queue message sent"], telegram: ["📨", "Telegram reminder sent"], telegramfail: ["⚠", "Telegram reminder not sent", "warn"], timed: ["⏱", "Timed test: come back in"], timedback: ["⏱", "Time is up: back in line for the timed test", "call"], timedcancel: ["⏱", "Timed test cancelled", "warn"],
     vitalscalled: ["🩺", "Called for vital signs", "call"], vitalsdone: ["🩺", "Vital signs taken", "done"], vitalsundone: ["↩", "Vital signs undone"],
     called: ["📢", "Called", "call"], recalled: ["📢", "Called again", "call"], calledback: ["📢", "Called back", "call"], missed: ["⚠", "Did not respond", "warn"],
     uncalled: ["↩", "Call undone: back to waiting"], requeued: ["↩", "Back in line"], done: ["✓", "Done", "done"], backtoline: ["↩", "Done undone: back to line", "warn"],
