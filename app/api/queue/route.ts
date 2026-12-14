@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const stored = await backend.load();
     const now = Date.now();
-    const { state, result } = applyAction(stored.state, action, now, options);
+    const { state, result } = applyAction(stored.state, action, now, { ...options, ...(user ? { by: user.name } : {}) });
     if (!result.ok) {
       // With staff accounts there is no configuration PIN: say who may change it instead.
       const shown = usersOn && result.error === CONFIG_PIN_NEEDED ? { ok: false as const, error: user?.role === "coadmin" ? "That part of System configuration was not given to you. Ask an administrator." : "Only an administrator can change System configuration." } : result;

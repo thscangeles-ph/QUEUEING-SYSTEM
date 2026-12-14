@@ -354,6 +354,20 @@ tr.cancelled td { opacity: .55; }
 @media (max-width: 900px) { .pp-grid { grid-template-columns: 1fr; } }
 .modal-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(31,26,18,.55); display: grid; place-items: start center; padding: 40px 16px; overflow-y: auto; z-index: 40; }
 .modal { width: min(1000px, 100%); }
+/* 🕘 History → visit: everything that happened, oldest first. */
+.tl-h { margin: 4px 0 0; font-size: 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; } .tl-h small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.tl { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
+.tl::before { content: ""; position: absolute; left: 86px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.tl li { display: grid; grid-template-columns: 70px 32px minmax(0, 1fr); align-items: start; gap: 0 4px; padding: 5px 0; font-size: 14px; }
+.tl .tl-t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; padding-top: 3px; text-align: right; padding-right: 6px; }
+.tl .tl-i { position: relative; z-index: 1; width: 26px; height: 26px; border-radius: 50%; background: var(--card, #fff); border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; }
+.tl li.k-done .tl-i { border-color: #3e9b6a; background: #e2f2e8; } .tl li.k-call .tl-i { border-color: var(--gold); background: #fff7e3; } .tl li.k-warn .tl-i { border-color: #d0531a; background: #fde7e4; } .tl li.k-pay .tl-i { border-color: #8a4a12; background: #fde8d4; }
+.tl .tl-b { padding-top: 3px; line-height: 1.45; } .tl .tl-b .st { font-weight: 600; } .tl .tl-b .to { color: var(--muted); }
+.tl .tl-b .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; vertical-align: middle; } .tl .tl-b .chip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #fde8d4; color: #8a4a12; }
+.tl .tl-b .nt { display: block; margin-top: 3px; background: #fff7d6; border-left: 3px solid #f5b301; border-radius: 6px; padding: 3px 8px; font-size: 13px; white-space: pre-wrap; }
+.tl .tl-b .by { display: inline-block; margin-left: 6px; font-size: 12px; color: #5e5443; background: var(--soft); border-radius: 999px; padding: 0 8px; }
+.tl li.saved .tl-b { color: #5e5443; }
+@media (max-width: 560px) { .tl::before { left: 62px; } .tl li { grid-template-columns: 52px 28px minmax(0, 1fr); } }
 .det-edit { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--gold); cursor: pointer; white-space: nowrap; } .det-edit:hover { text-decoration: underline; }
 .set-table { width: 100%; min-width: 820px; }
 .set-table td { padding: 6px 6px; border-top: 1px solid var(--line-soft); }
@@ -1689,8 +1703,134 @@ function applyAction(previous, action, now) {
     const base = ensureDay(previous, now);
     const state = structuredClone(base);
     const result = run(state, action, now);
+    if (result.ok && action.type !== "tvStatus")
+        logChanges(base, state, now);
     return { state: result.ok ? state : base, result };
 }
+// ---------- 🕘 Visit activity (History → visit details): each change an action makes, with when and who ----------
+const LOG_MAX = 150;
+const EDIT_FIELDS = [["name", "Name"], ["mobile", "Cellphone"], ["birthDate", "Birthday"], ["requestingPhysician", "Requesting physician"], ["hmo", "HMO"], ["loa", "LOA"], ["notes", "Notes"], ["newPatient", "New patient"], ["appointment", "Appointment"]];
+/** What the doctor (or the station) chose, as written in the activity: "Professional fee, Medical certificate" or "No charge". */
+function billingText(billing, consultation) {
+    if (!billing)
+        return "";
+    const parts = [billing.fee === "pf" ? "Professional fee" : consultation ? "No charge" : "", ...billing.items].filter(Boolean);
+    return parts.join(", ") || "No charges";
+}
+/** Compares the visits before and after an action and adds what changed to each visit's log. */
+function logChanges(before, after, now, by) {
+    const old = new Map(before.visits.map((visit) => [visit.id, visit]));
+    const consultation = (code) => findStation(after, code)?.service === "consultation";
+    for (const visit of after.visits) {
+        const prev = old.get(visit.id);
+        const events = [];
+        const add = (what, extra = {}) => {
+            const event = { at: now, what };
+            for (const [key, value] of Object.entries(extra))
+                if (value)
+                    event[key] = value;
+            if (by)
+                event.by = by;
+            events.push(event);
+        };
+        if (!prev) {
+            add(visit.expected ? "preregistered" : visit.registered === false ? "number" : "registered", { detail: visit.registered === false && !visit.expected ? "" : visit.steps.map((step) => step.station).join(" → ") });
+            for (const step of visit.steps)
+                if (step.status === "called")
+                    add("called", { station: step.station });
+        }
+        else {
+            if (!prev.cancelled && visit.cancelled)
+                add("cancelled");
+            if (prev.cancelled && !visit.cancelled)
+                add("restored");
+            if (!prev.clearedAt && visit.clearedAt)
+                add("cleared");
+            if (prev.expected && !visit.expected)
+                add("arrived");
+            if ((visit.regCalls ?? 0) > (prev.regCalls ?? 0))
+                add("regcalled", { detail: (visit.regCalls ?? 0) > 1 ? `${visit.regCalls}×` : "" });
+            const justRegistered = prev.registered === false && visit.registered !== false;
+            if (justRegistered)
+                add("registered", { detail: visit.steps.map((step) => step.station).join(" → ") });
+            if (!prev.verified && visit.verified && visit.source === "self")
+                add("verified");
+            if (prev.priority !== visit.priority)
+                add("priority", { detail: visit.priority ? "on" : "off" });
+            const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
+            if (edited.length && !justRegistered)
+                add("edited", { detail: edited.join(", ") });
+            if (!prev.messagedAt && visit.messagedAt)
+                add("messaged");
+            for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]]) {
+                if (visit[key] && visit[key] !== prev[key])
+                    add("telegram", { detail: kind });
+            }
+            if (visit.smsErrorAt && visit.smsErrorAt !== prev.smsErrorAt)
+                add("telegramfail", { detail: visit.smsError ?? "" });
+            const timedBefore = new Set((prev.timed ?? []).map((entry) => entry.setAt));
+            for (const entry of visit.timed ?? [])
+                if (!timedBefore.has(entry.setAt))
+                    add("timed", { station: entry.station, detail: `${entry.minutes} min` });
+            const prevSteps = new Map(prev.steps.map((step) => [step.id, step]));
+            const timedBack = new Set();
+            for (const entry of prev.timed ?? []) {
+                if ((visit.timed ?? []).some((other) => other.setAt === entry.setAt || other.station === entry.station))
+                    continue;
+                const back = visit.steps.some((step) => step.station === entry.station && step.status !== "done" && prevSteps.get(step.id)?.queuedAt !== step.queuedAt);
+                if (back)
+                    timedBack.add(entry.station);
+                add(back ? "timedback" : "timedcancel", { station: entry.station });
+                if (back)
+                    delete events[events.length - 1].by;
+            }
+            const finished = visit.steps.some((step) => step.status === "done" && prevSteps.get(step.id)?.status !== "done");
+            visit.steps.forEach((step, index) => {
+                const was = prevSteps.get(step.id);
+                if (!was) {
+                    if (step.status === "called")
+                        add("calledback", { station: step.station });
+                    else if (!finished && !justRegistered && !timedBack.has(step.station))
+                        add("added", { station: step.station });
+                    return;
+                }
+                if (step.vitalsCalledAt && step.vitalsCalledAt !== was.vitalsCalledAt)
+                    add("vitalscalled", { station: step.station });
+                if (step.vitalsDoneAt && !was.vitalsDoneAt)
+                    add("vitalsdone", { station: step.station });
+                if (!step.vitalsDoneAt && was.vitalsDoneAt)
+                    add("vitalsundone", { station: step.station });
+                if (step.calls > was.calls && step.calledAt)
+                    add(step.calls > 1 ? "recalled" : "called", { station: step.station, detail: step.calls > 1 ? `${step.calls}×` : "" });
+                if (step.status === "missed" && was.status !== "missed")
+                    add("missed", { station: step.station });
+                if (was.status === "called" && step.status === "waiting" && !step.calledAt)
+                    add("uncalled", { station: step.station });
+                if (was.status === "missed" && step.status === "waiting")
+                    add("requeued", { station: step.station });
+                if (step.status === "done" && was.status !== "done") {
+                    const next = visit.steps.slice(index + 1).find((other) => other.status !== "done");
+                    add("done", { station: step.station, to: next?.station, detail: step.billing && !was.billing ? billingText(step.billing, consultation(step.station)) : "", note: step.billing && !was.billing ? step.billing.note : "" });
+                }
+                if (was.status === "done" && step.status !== "done")
+                    add("backtoline", { station: step.station });
+                const paidBefore = new Set(was.paid ?? []), paidNow = new Set(step.paid ?? []);
+                for (const key of paidNow)
+                    if (!paidBefore.has(key))
+                        add("charged", { station: step.station, detail: key.replace(/^\d+:/, "") });
+                for (const key of paidBefore)
+                    if (!paidNow.has(key))
+                        add("uncharged", { station: step.station, detail: key.replace(/^\d+:/, "") });
+            });
+            for (const step of prev.steps)
+                if (!visit.steps.some((other) => other.id === step.id))
+                    add("removed", { station: step.station });
+        }
+        if (events.length)
+            visit.log = [...(visit.log ?? []), ...events].slice(-LOG_MAX);
+    }
+}
+
 function run(state, action, now) {
     const findVisit = (id) => state.visits.find((visit) => visit.id === id && !visit.cancelled);
     switch (action.type) {
@@ -2158,6 +2298,19 @@ function run(state, action, now) {
             announce(state, { at: now, kind: "ticket", label: ticketLabel(visit, step.station), station: step.station });
             return { ok: true };
         }
+        case "payTick": {
+            // 💳 The Cashier ticks each charge once it is charged; kept on the server, so another screen or a reload keeps it.
+            const visit = findVisit(action.visitId);
+            const step = visit && currentStep(visit);
+            if (!visit || !step || step.status !== "called" || findStation(state, step.station)?.service !== "cashier")
+                return fail("That patient is not being served at the Cashier.");
+            const key = clean(action.key, 90);
+            if (!key)
+                return fail("Choose a charge.");
+            const list = (step.paid ?? []).filter((item) => item !== key);
+            step.paid = action.on ? [...list, key].slice(-40) : list;
+            return { ok: true };
+        }
         case "uncall": {
             // Undoes a call made by mistake: the patient waits again at this station, in their old place, without being called.
             const visit = findVisit(action.visitId);
@@ -2417,6 +2570,7 @@ function cleanBilling(input, charges = []) {
 function withoutBilling(step) {
     const copy = { ...step };
     delete copy.billing;
+    delete copy.paid;
     return copy;
 }
 /** Removes names, mobile numbers, notes and charges so the TV board and patient phones never receive them. */
@@ -2553,7 +2707,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.9";
+const BOARD_VERSION = "2026-12-14.11";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4076,17 +4230,60 @@ function downloadQueueReport(xlsx, state, now) {
       ${r.rows.length ? `<div class="hist-table"><table><thead><tr><th>Number</th><th>Type</th><th>Patient</th><th>Cellphone</th><th>Age</th><th>Requesting physician</th><th>HMO</th><th>Services</th><th>Status</th><th>Arrived</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="empty">No visits found for these dates and filters.</p>`}`;
   }
   /** One past visit: the patient's details and each service with its times. */
+  // 🕘 The activity of a visit: what each event means on screen (icon, words, row colour).
+  const VISIT_EVENTS = {
+    number: ["🎫", "Queue number given"], preregistered: ["📅", "Pre-registered"], arrived: ["🚶", "Arrived (pre-registered)"], regcalled: ["📢", "Called to register", "call"],
+    registered: ["📝", "Registered"], verified: ["✔", "QR check-in verified"], priority: ["⭐", "Priority lane"], edited: ["✎", "Details edited"],
+    messaged: ["💬", "Queue message sent"], telegram: ["📨", "Telegram reminder sent"], telegramfail: ["⚠", "Telegram reminder not sent", "warn"], timed: ["⏱", "Timed test: come back in"], timedback: ["⏱", "Time is up: back in line for the timed test", "call"], timedcancel: ["⏱", "Timed test cancelled", "warn"],
+    vitalscalled: ["🩺", "Called for vital signs", "call"], vitalsdone: ["🩺", "Vital signs taken", "done"], vitalsundone: ["↩", "Vital signs undone"],
+    called: ["📢", "Called", "call"], recalled: ["📢", "Called again", "call"], calledback: ["📢", "Called back", "call"], missed: ["⚠", "Did not respond", "warn"],
+    uncalled: ["↩", "Call undone: back to waiting"], requeued: ["↩", "Back in line"], done: ["✓", "Done", "done"], backtoline: ["↩", "Done undone: back to line", "warn"],
+    added: ["➕", "Service added"], removed: ["➖", "Service removed", "warn"], charged: ["💳", "Charged", "pay"], uncharged: ["↩", "Charge unticked", "warn"],
+    cancelled: ["✕", "Cancelled / removed", "warn"], restored: ["↩", "Restored"], cleared: ["🧹", "Clinic cleared for another doctor"],
+  };
+  /** The visit's activity: the saved log, plus the saved service times for what happened before the log started. */
+  function visitTimeline(v) {
+    const log = Array.isArray(v.log) ? v.log : [];
+    const start = log.length ? log[0].at : Infinity;
+    const saved = [];
+    const push = (at, what, extra = {}) => { if (at && at < start) saved.push({ at, what, saved: true, ...extra }); };
+    if (v.preRegisteredAt) { push(v.preRegisteredAt, "preregistered"); push(v.createdAt, "arrived"); }
+    else if (v.registeredAt && v.registeredAt !== v.createdAt) push(v.createdAt, "number");
+    if (v.regCalledAt) push(v.regCalledAt, "regcalled");
+    push(v.registeredAt || (v.preRegisteredAt ? null : v.createdAt), "registered", { detail: v.steps.map((st) => st.station).join(" → ") });
+    v.steps.forEach((st, i) => {
+      push(st.vitalsCalledAt, "vitalscalled", { station: st.station });
+      push(st.vitalsDoneAt, "vitalsdone", { station: st.station });
+      push(st.calledAt, st.calls > 1 ? "recalled" : "called", { station: st.station, detail: st.calls > 1 ? `${st.calls}×` : "" });
+      if (st.status === "done") push(st.doneAt, "done", { station: st.station, to: v.steps[i + 1]?.station, detail: billingText(st.billing, findStation(state, st.station)?.service === "consultation"), note: st.billing?.note });
+    });
+    return [...saved.sort((a, b) => a.at - b.at), ...log];
+  }
+  function timelineHtml(v) {
+    const list = visitTimeline(v);
+    if (!list.length) return "";
+    const hasSaved = list.some((e) => e.saved);
+    const where = (code) => (code ? `<span class="st"><span class="mono">${esc(code)}</span> ${esc(stationName(state, code))}</span>` : "");
+    return `<div><h3 class="tl-h">🕘 Activity <small>Everything that happened in this visit, oldest first${hasSaved ? ". The grey rows come from the saved service times (before activity was recorded), so who did them is not known" : ""}.</small></h3>
+      <ol class="tl">${list.map((e) => {
+        const [icon, words, kind] = VISIT_EVENTS[e.what] ?? ["•", e.what];
+        const charges = e.what === "done" && e.detail ? `<span class="chips">${e.detail.split(", ").map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</span>` : "";
+        const detail = e.what === "done" ? "" : e.what === "registered" && e.detail ? ` · <span class="to">${esc(e.detail.split(" → ").map((code) => stationName(state, code)).join(" → "))}</span>` : e.what === "priority" ? ` ${e.detail === "on" ? "on" : "off"}` : e.detail ? ` · ${esc(e.detail)}` : "";
+        return `<li class="${kind ? `k-${kind}` : ""}${e.saved ? " saved" : ""}"><span class="tl-t">${esc(histTime(e.at))}</span><span class="tl-i">${icon}</span><div class="tl-b"><b>${esc(words)}</b>${e.station ? ` · ${where(e.station)}` : ""}${detail}${e.to ? ` <span class="to">→ ${esc(stationName(state, e.to))}</span>` : ""}${charges}${e.by ? `<span class="by">👤 ${esc(e.by)}</span>` : ""}${e.note ? `<span class="nt">📝 ${esc(e.note)}</span>` : ""}</div></li>`;
+      }).join("")}</ol></div>`;
+  }
   async function openHistoryVisit(day, id) {
     const box = $("#hist-visit");
     const body = await historyRequest({ day, id });
     if (!body.visit) { toast(body.error || "That visit could not be opened.", true); return; }
     const v = body.visit;
     const facts = [["Date", histDate(day)], ["Queue number", arrivalLabel(v)], ["Type", kindLabel(v.kind)], ["Cellphone", v.mobile], ["Birthday", v.birthDate ? formatBirthday(v.birthDate) : ""], ["Age", v.age ?? ""], ["Requesting physician", v.requestingPhysician], ["HMO", [v.hmo, v.loa ? `LOA ${v.loa}` : ""].filter(Boolean).join(" · ")], ["Appointment", v.appointment ? appointmentText(v.appointment) : ""], ["Arrived", histTime(v.createdAt)], ["Registered", histTime(v.registeredAt)], ["Notes", v.notes]].filter(([, value]) => value !== "" && value !== null && value !== undefined);
-    box.innerHTML = `<div class="modal-bg" data-act="histCloseBg"><section class="panel modal" style="width:min(720px,100%)" role="dialog" aria-label="Visit">
+    box.innerHTML = `<div class="modal-bg" data-act="histCloseBg"><section class="panel modal" style="width:min(820px,100%)" role="dialog" aria-label="Visit">
       <div class="panel-h"><div><h2>${esc(arrivalLabel(v))} · ${esc(v.name || "—")}</h2><p>${esc(histDate(day))}</p></div><button class="btn sm ghost" data-act="histClose">Close</button></div>
       <div class="panel-b" style="display:grid;gap:14px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;font-size:14px">${facts.map(([label, value]) => `<div><small style="color:var(--muted);font-weight:600">${esc(label)}</small><br>${esc(String(value))}</div>`).join("")}</div>
         <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}${st.billing?.note ? `<div style="margin-top:4px;background:#fff7d6;border-left:4px solid #f5b301;border-radius:6px;padding:4px 8px;min-width:200px"><b>📝 Note to the Cashier</b>${st.doneAt ? ` <small style="color:var(--muted);white-space:nowrap">· sent ${esc(histTime(st.doneAt))}</small>` : ""}<div style="white-space:pre-wrap">${esc(st.billing.note)}</div></div>` : ""}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
+        ${timelineHtml(v)}
       </div></section></div>`;
   }
   /** All visits found (up to 5000) as an Excel file. */
@@ -6571,8 +6768,10 @@ function downloadQueueReport(xlsx, state, now) {
     if (v && !payNotes(state, v).some((n) => n.note === note)) toast("The queue server did not keep the doctor's note: its update did not finish. Run APPLY-UPDATE.cmd again on the server computer.", true);
   }
   // ---------- 💳 Cashier checklist: every charge and every doctor's note is ticked before the patient is completed ----------
-  // Ticks are kept on this screen (per patient), so a refresh of the station screen keeps them.
-  const payTicked = {};
+  // Ticks are kept on the server (payTick), so a reload or another Cashier screen keeps them, and History shows who ticked when.
+  // A queue server older than this board has no payTick: then the ticks stay on this screen only.
+  const payLocal = {};
+  const payTicked = (v) => [...(currentStep(v)?.paid ?? []), ...(payLocal[v.id] ?? [])];
   /** What this cashier visit has to charge: the charges and notes since the patient last paid (an earlier cashier stop). */
   function payDue(v) {
     const open = currentStep(v);
@@ -6588,11 +6787,11 @@ function downloadQueueReport(xlsx, state, now) {
     });
     return list.map((c, i) => ({ ...c, key: `${i}:${c.label}` }));
   }
-  const payLeft = (v) => payDue(v).filter((c) => !(payTicked[v.id] ?? []).includes(c.key));
+  const payLeft = (v) => payDue(v).filter((c) => !payTicked(v).includes(c.key));
   function payCheckBlock(v) {
     const due = payDue(v);
     if (!due.length) return "";
-    const ticked = payTicked[v.id] ?? [];
+    const ticked = payTicked(v);
     const charges = due.filter((c) => !c.note).length;
     const left = payLeft(v).length;
     return `<div class="paycheck${left ? "" : " all"}" data-paycheck="${v.id}">
@@ -8587,10 +8786,18 @@ function downloadQueueReport(xlsx, state, now) {
       case "backToLine": dispatch({ type: "backToLine", station, visitId: id }, (r) => `${r.label} is back in the waiting line (not called).`); break;
       case "callBack": dispatch({ type: "callBack", station, visitId: id }, (r) => `${r.label} called back — shown on the TV.`).then(warnIfSilent); break;
       case "payTick": {
-        const list = payTicked[id] ?? (payTicked[id] = []);
+        const v = state.visits.find((x) => x.id === id);
+        if (!v) break;
         const key = el.dataset.key;
-        payTicked[id] = list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
-        if (view === "station") updateStation();
+        el.disabled = true;
+        const on = !payTicked(v).includes(key);
+        dispatch({ type: "payTick", visitId: id, key, on }).then((r) => {
+          if (r?.ok || !/Unknown action/.test(r?.error ?? "")) return;
+          const list = payLocal[id] ?? [];
+          payLocal[id] = on ? [...list, key] : list.filter((k) => k !== key);
+          toast("The queue server needs this update (update-server.cmd): the ticks are kept on this screen only for now.", true);
+          if (view === "station") updateStation();
+        }).finally(() => { el.disabled = false; });
         break;
       }
       case "recall": dispatch({ type: "recall", visitId: id }).then(warnIfSilent); break;
