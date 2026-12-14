@@ -2527,7 +2527,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.4";
+const BOARD_VERSION = "2026-12-14.5";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2778,8 +2778,8 @@ function stationSignsHtml(settings, logoUrl) {
     }).join("");
     // Door signs are long strips, 29.7 × 10.5 cm (an A4 cut in half lengthwise): two on each A4 landscape sheet, one
     // above the other, cut along the dashed line. The name stays on one line, as big as the strip's width allows.
-    const nameSize = (tv) => Math.floor(Math.min(60, 1220 / Math.max(tv.length, 1)));
-    const sign = (row) => `<section class="sign"><header><img src="${logoUrl}" alt=""><span>${esc(clinicNameOf(settings).toUpperCase())}</span></header>
+    const nameSize = (tv) => Math.floor(Math.min(80, 1220 / Math.max(tv.length, 1)));
+    const sign = (row) => `<section class="sign"><header><img src="${logoUrl}" alt=""><span>${esc(clinicNameOf(settings).toUpperCase())}<small>AND DIAGNOSTIC CENTER</small></span></header>
 <div class="mid">${row.code ? `<p class="code">${esc(row.code)}</p>` : ""}<h2 style="font-size:${nameSize(row.tv)}pt">${esc(row.tv)}</h2><p class="room">${where(row, "place")}</p>
 <footer>Hintayin pong tawagin ang inyong numero sa TV. <b>“Please proceed to ${esc(row.tv)}”</b> — dito po kayo pupunta.<br><span>Please wait for your number on the TV. When it says “Please proceed to ${esc(row.tv)}”, come here.</span></footer></div></section>`;
     const sheets = [];
@@ -2817,17 +2817,18 @@ body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-seri
 [contenteditable]:focus { box-shadow: 0 0 0 .6mm #2f6fbf; }
 .foot { margin-top: 3mm; font-size: 8.5pt; color: #6b5d43; }
 .sheet { page: door; position: relative; width: 297mm; height: 210mm; margin: 14px auto; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
-.sign { position: relative; width: 297mm; height: 105mm; padding: 5mm 14mm; display: flex; flex-direction: column; border-bottom: 3mm solid #d7a32a; overflow: hidden; }
-.sign header { display: flex; align-items: center; gap: 3mm; margin: -5mm -14mm 0; padding: 2.5mm 14mm; background: #2f281c; border-bottom: 1mm solid #d7a32a; font-size: 8.5pt; font-weight: 800; letter-spacing: .2em; color: #f0c864; }
-.sign header img { height: 9mm; }
-/* Code, name, place and the note sit together in the middle, as on the printed sign. */
+.sign { position: relative; width: 297mm; height: 105mm; padding: 4mm 14mm; display: flex; flex-direction: column; border-bottom: 3mm solid #d7a32a; overflow: hidden; }
+.sign header { display: flex; align-items: center; gap: 3.5mm; margin: -4mm -14mm 0; padding: 2mm 14mm; background: #2f281c; border-bottom: 1mm solid #d7a32a; font-size: 12pt; font-weight: 800; letter-spacing: .16em; line-height: 1.15; color: #f0c864; }
+.sign header img { height: 11.5mm; }
+.sign header small { display: block; font-size: 9pt; letter-spacing: .3em; color: #e9dcb8; }
+/* Code, name, place and the note sit together in the middle, as on the printed sign; all big enough to read from afar. */
 .sign .mid { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
-.sign .code { margin: 0; align-self: flex-start; padding: .4mm 3mm; border-radius: 1.6mm; background: #2f281c; color: #f0c864; font: 800 15pt Consolas, monospace; }
-.sign h2 { margin: .5mm 0 0; line-height: 1.02; font-weight: 900; letter-spacing: -.01em; white-space: nowrap; }
-.sign .room { margin: 1.5mm 0 0; font-size: 15pt; font-weight: 700; color: #6b5d43; }
-.place { display: inline-block; min-width: 95mm; min-height: 8mm; padding: .4mm 3mm; border-radius: 1.6mm; background: #f0c864; color: #2f281c; outline: none; }
-.sign footer { margin-top: 2.5mm; font-size: 9.5pt; line-height: 1.3; }
-.sign footer span { font-size: 8pt; color: #6b5d43; }
+.sign .code { margin: 0; align-self: flex-start; padding: .4mm 3mm; border-radius: 1.6mm; background: #2f281c; color: #f0c864; font: 800 20pt Consolas, monospace; }
+.sign h2 { margin: .5mm 0 0; line-height: 1; font-weight: 900; letter-spacing: -.01em; white-space: nowrap; }
+.sign .room { margin: 1.5mm 0 0; font-size: 22pt; font-weight: 800; color: #6b5d43; }
+.place { display: inline-block; min-width: 110mm; min-height: 10mm; padding: .3mm 3.5mm; border-radius: 1.6mm; background: #f0c864; color: #2f281c; outline: none; }
+.sign footer { margin-top: 2.5mm; font-size: 13pt; line-height: 1.25; }
+.sign footer span { font-size: 10.5pt; color: #6b5d43; }
 /* The cut line between the two strips on a sheet. */
 .cut { position: absolute; left: 0; right: 0; top: 105mm; border-top: .3mm dashed #8a7a58; }
 .cut span { position: absolute; right: 8mm; top: -2.2mm; padding: 0 2mm; background: #fffdf7; font-size: 7pt; color: #8a7a58; }
