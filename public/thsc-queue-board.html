@@ -2527,7 +2527,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-12.3";
+const BOARD_VERSION = "2026-12-14.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -2776,12 +2776,19 @@ function stationSignsHtml(settings, logoUrl) {
         if (!list.length) return "";
         return `<section class="grp"><h3>${esc(en)} <small>· ${esc(fil)}</small></h3>${list.map((row) => `<div class="row"><span class="tv">${row.code ? `<i>${esc(row.code)}</i>` : ""}${esc(row.tv)}</span><span class="arrow">→</span>${where(row, "go")}</div>`).join("")}</section>`;
     }).join("");
-    const signs = rows.map((row) => `<section class="sign"><header><img src="${logoUrl}" alt=""><span>${esc(clinicNameOf(settings).toUpperCase())}</span></header>
-<div class="mid">${row.code ? `<p class="code">${esc(row.code)}</p>` : ""}<h2>${esc(row.tv)}</h2><p class="room">${where(row, "place")}</p></div>
-<footer>Hintayin pong tawagin ang inyong numero sa TV. <b>“Please proceed to ${esc(row.tv)}”</b> — dito po kayo pupunta.<br><span>Please wait for your number on the TV. When it says “Please proceed to ${esc(row.tv)}”, come here.</span></footer></section>`).join("");
+    // Door signs are half an A4, lying down (A5 landscape): two on each A4 sheet, one above the other, cut along the
+    // dashed line. The name is as big as its longest word allows, so no word is split.
+    const nameSize = (tv) => Math.min(60, Math.max(28, Math.floor(880 / Math.max(...tv.split(/\s+/).map((word) => word.length), 1))));
+    const sign = (row) => `<section class="sign"><header><img src="${logoUrl}" alt=""><span>${esc(clinicNameOf(settings).toUpperCase())}</span></header>
+<div class="mid">${row.code ? `<p class="code">${esc(row.code)}</p>` : ""}<h2 style="font-size:${nameSize(row.tv)}pt">${esc(row.tv)}</h2><p class="room">${where(row, "place")}</p></div>
+<footer>Hintayin pong tawagin ang inyong numero sa TV. <b>“Please proceed to ${esc(row.tv)}”</b> — dito po kayo pupunta.<br><span>Please wait for your number on the TV. When it says “Please proceed to ${esc(row.tv)}”, come here.</span></footer></section>`;
+    const sheets = [];
+    for (let i = 0; i < rows.length; i += 2)
+        sheets.push(`<div class="sheet">${rows.slice(i, i + 2).map(sign).join("")}${i + 1 < rows.length ? `<div class="cut"><span>✂ cut here · gupitin dito</span></div>` : ""}</div>`);
+    const signs = sheets.join("");
     return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Station signs · ${esc(clinicNameOf(settings))}</title><style>
 @page { size: A4 portrait; margin: 10mm; }
-@page door { size: A4 landscape; margin: 0; }
+@page door { size: A4 portrait; margin: 0; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-serif; color: #2f281c; }
 .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #2f281c; color: #f4e8c7; font-size: 14px; }
@@ -2809,34 +2816,38 @@ body { margin: 0; background: #e9e4d8; font-family: "Segoe UI", Arial, sans-seri
 .go.blank, .place.blank { background: transparent; border-bottom: .4mm dashed #b8a476; border-radius: 0; }
 [contenteditable]:focus { box-shadow: 0 0 0 .6mm #2f6fbf; }
 .foot { margin-top: 3mm; font-size: 8.5pt; color: #6b5d43; }
-.sign { page: door; position: relative; width: 297mm; height: 210mm; margin: 14px auto; padding: 14mm 18mm; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: flex; flex-direction: column; border-bottom: 6mm solid #d7a32a; overflow: hidden; }
-.sign header { display: flex; align-items: center; gap: 5mm; margin: -14mm -18mm 0; padding: 5mm 18mm; background: #2f281c; border-bottom: 1.5mm solid #d7a32a; font-size: 13pt; font-weight: 800; letter-spacing: .2em; color: #f0c864; }
-.sign header img { height: 16mm; }
-.sign .mid { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-.sign .code { margin: 0; align-self: flex-start; padding: 1mm 5mm; border-radius: 3mm; background: #2f281c; color: #f0c864; font: 800 30pt Consolas, monospace; }
-.sign h2 { margin: 3mm 0 0; font-size: 82pt; line-height: 1; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.sign .room { margin: 6mm 0 0; font-size: 30pt; font-weight: 700; color: #6b5d43; }
-.place { display: inline-block; min-width: 120mm; min-height: 14mm; padding: 1mm 5mm; border-radius: 3mm; background: #f0c864; color: #2f281c; outline: none; }
-.sign footer { font-size: 15pt; line-height: 1.35; }
-.sign footer span { font-size: 12pt; color: #6b5d43; }
+.sheet { page: door; position: relative; width: 210mm; height: 297mm; margin: 14px auto; background: #fffdf7; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.sign { position: relative; width: 210mm; height: 148.5mm; padding: 9mm 12mm; display: flex; flex-direction: column; border-bottom: 4mm solid #d7a32a; overflow: hidden; }
+.sign header { display: flex; align-items: center; gap: 3.5mm; margin: -9mm -12mm 0; padding: 3.5mm 12mm; background: #2f281c; border-bottom: 1mm solid #d7a32a; font-size: 9pt; font-weight: 800; letter-spacing: .2em; color: #f0c864; }
+.sign header img { height: 11mm; }
+.sign .mid { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.sign .code { margin: 0; align-self: flex-start; padding: .7mm 3.5mm; border-radius: 2mm; background: #2f281c; color: #f0c864; font: 800 21pt Consolas, monospace; }
+.sign h2 { margin: 2mm 0 0; line-height: 1.02; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sign .room { margin: 4mm 0 0; font-size: 20pt; font-weight: 700; color: #6b5d43; }
+.place { display: inline-block; min-width: 85mm; min-height: 10mm; padding: .7mm 3.5mm; border-radius: 2mm; background: #f0c864; color: #2f281c; outline: none; }
+.sign footer { font-size: 10.5pt; line-height: 1.35; }
+.sign footer span { font-size: 8.5pt; color: #6b5d43; }
+/* The cut line between the two signs on a sheet. */
+.cut { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: .3mm dashed #8a7a58; }
+.cut span { position: absolute; right: 8mm; top: -2.2mm; padding: 0 2mm; background: #fffdf7; font-size: 7pt; color: #8a7a58; }
 @media print {
   body { background: #fff; }
   .bar { display: none; }
-  .page, .sign { margin: 0; box-shadow: none; }
+  .page, .sheet { margin: 0; box-shadow: none; }
   .page { width: auto; min-height: 0; padding: 0; }
   /* The directory fits on one A4 page. */
   .top { padding: 3mm 5mm; } .top img { height: 14mm; } .top h1 { font-size: 21pt; } .top h1 small { font-size: 11.5pt; }
   .how { margin: 3mm 0 2.5mm; padding: 2mm 3mm; font-size: 10pt; }
   .grp { margin-bottom: 2.5mm; } .grp h3 { font-size: 9.5pt; padding: .8mm 2.5mm; }
   .row { padding: 1mm 1mm; } .tv { font-size: 11.5pt; } .go { min-height: 6mm; font-size: 10.5pt; padding: .7mm 2mm; }
-  .sign { break-before: page; }
-  body.only-dir .sign, body.only-signs .page { display: none; }
+  .sheet { break-before: page; }
+  body.only-dir .sheet, body.only-signs .page { display: none; }
   .go.blank, .place.blank { background: transparent; }
 }
 </style></head><body>
 <div class="bar"><b>🗺 Station signs</b><span class="hint">The TV says the station's name. Click a yellow box to type or fix where it is (e.g. Room 3, 2nd floor); empty lines print as a line to write on.</span>
 <button type="button" onclick="document.activeElement&&document.activeElement.blur();document.body.className='only-dir';print()">🖨 Print the directory (A4)</button>
-<button type="button" onclick="document.activeElement&&document.activeElement.blur();document.body.className='only-signs';print()">🖨 Print the door signs (A4 landscape, ${rows.length})</button>
+<button type="button" onclick="document.activeElement&&document.activeElement.blur();document.body.className='only-signs';print()">🖨 Print the door signs (half A4, 2 per sheet · ${rows.length} signs)</button>
 <button type="button" class="ghost" onclick="document.activeElement&&document.activeElement.blur();document.body.className='';print()">Print all</button></div>
 <div class="page"><div class="top"><img src="${logoUrl}" alt=""><div><p>${esc(clinicNameOf(settings).toUpperCase())}</p><h1>Saan po kayo pupunta?<small>Where to go when your number is called</small></h1></div></div>
 <p class="how">Tatawagin ng TV ang inyong numero, halimbawa: <q>Queue number 05. Please proceed to Consultation 1.</q> Hanapin dito ang sinabing lugar at pumunta sa nakasulat sa kanan.<br><span style="color:#6b5d43">The TV calls your number and the place. Find that place below and go where it shows on the right.</span></p>
