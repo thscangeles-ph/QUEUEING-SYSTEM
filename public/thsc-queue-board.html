@@ -117,6 +117,24 @@ td .q.prio, .wlist .who b.prio { display: table; background: #f5b301; color: #2b
 .serving .bill-note { display: block; margin-top: 12px; } .serving .bill-note > span { display: block; color: #cbbd9d; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; margin-bottom: 6px; } .serving .bill-note small { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
 .serving .bill-note textarea { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid #5c4b2d; background: #2b2118; color: #f4e8c7; padding: 8px 10px; font: inherit; font-size: 15px; resize: vertical; }
 .serving .topay { margin: 12px 0 0; background: #4a3612; border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; color: #f4e8c7; font-size: 15px; }
+/* 💳 Cashier: each charge (and each doctor's note) is ticked once charged; Complete / Call next wait for all of them. */
+.serving .paycheck { margin: 14px 0 0; background: #fff7e3; color: #3a2c1c; border: 3px solid #f5b301; border-radius: 14px; padding: 12px 14px; }
+.serving .paycheck.all { border-color: #3e9b6a; background: #eaf7ef; }
+.serving .paycheck .pc-h { margin: 0 0 10px; font-size: 18px; font-weight: 800; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.serving .paycheck .pc-h small { font-size: 13px; font-weight: 600; color: #7a6a4f; }
+.serving .paycheck .pc-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; margin: 0 0 8px; padding: 10px 12px; border: 2px solid #e2c676; border-radius: 10px; background: #fff; color: #3a2c1c; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
+.serving .paycheck .pc-item:hover { border-color: #b98a12; }
+.serving .paycheck .pc-box { flex: none; width: 28px; height: 28px; border: 3px solid #b98a12; border-radius: 7px; display: grid; place-items: center; font-size: 20px; line-height: 1; color: #fff; }
+.serving .paycheck .pc-item.on { border-color: #3e9b6a; background: #f3fbf6; color: #4c6b58; }
+.serving .paycheck .pc-item.on .pc-box { background: #3e9b6a; border-color: #3e9b6a; }
+.serving .paycheck .pc-item.on .pc-label { text-decoration: line-through; text-decoration-thickness: 2px; }
+.serving .paycheck .pc-item.note { font-size: 15px; font-weight: 400; background: #fff7d6; border-color: #f5b301; }
+.serving .paycheck .pc-item.note b { display: block; font-size: 15px; margin-bottom: 2px; } .serving .paycheck .pc-item.note small { color: #7a6a4f; font-weight: 400; }
+.serving .paycheck .pc-item.note .pc-text { display: block; white-space: pre-wrap; font-size: 17px; }
+.serving .paycheck .pc-left { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: #a3420f; } .serving .paycheck.all .pc-left { color: #2f7a52; }
+.serving .paycheck.flash { animation: pcflash .45s 3; } @keyframes pcflash { 50% { background: #ffd9b8; border-color: #d0531a; } }
+.serving .btn.locked { opacity: .55; }
+.wlist .tag.pay { font-weight: 700; }
 .route-edit { border: 1px solid var(--line); background: #fff; color: var(--primary); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
 .route-edit:hover { border-color: var(--gold); background: #fff9e9; }
 .serving .timed { border-top: 1px solid #4a3d27; padding-top: 14px; }
@@ -2527,7 +2545,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.5";
+const BOARD_VERSION = "2026-12-14.6";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4035,7 +4053,7 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="panel-h"><div><h2>${esc(arrivalLabel(v))} · ${esc(v.name || "—")}</h2><p>${esc(histDate(day))}</p></div><button class="btn sm ghost" data-act="histClose">Close</button></div>
       <div class="panel-b" style="display:grid;gap:14px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;font-size:14px">${facts.map(([label, value]) => `<div><small style="color:var(--muted);font-weight:600">${esc(label)}</small><br>${esc(String(value))}</div>`).join("")}</div>
-        <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
+        <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}${st.billing?.note ? `<div style="margin-top:4px;background:#fff7d6;border-left:4px solid #f5b301;border-radius:6px;padding:4px 8px;min-width:200px"><b>📝 Note to the Cashier</b>${st.doneAt ? ` <small style="color:var(--muted);white-space:nowrap">· sent ${esc(histTime(st.doneAt))}</small>` : ""}<div style="white-space:pre-wrap">${esc(st.billing.note)}</div></div>` : ""}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
       </div></section></div>`;
   }
   /** All visits found (up to 5000) as an Excel file. */
@@ -6453,6 +6471,46 @@ function downloadQueueReport(xlsx, state, now) {
     const v = state.visits.find((x) => x.id === id);
     if (v && !payNotes(state, v).some((n) => n.note === note)) toast("The queue server did not keep the doctor's note: its update did not finish. Run APPLY-UPDATE.cmd again on the server computer.", true);
   }
+  // ---------- 💳 Cashier checklist: every charge and every doctor's note is ticked before the patient is completed ----------
+  // Ticks are kept on this screen (per patient), so a refresh of the station screen keeps them.
+  const payTicked = {};
+  /** What this cashier visit has to charge: the charges and notes since the patient last paid (an earlier cashier stop). */
+  function payDue(v) {
+    const open = currentStep(v);
+    const end = open ? v.steps.indexOf(open) : v.steps.length;
+    let list = [];
+    v.steps.slice(0, end).forEach((step) => {
+      if (step.status === "done" && findStation(state, step.station)?.service === "cashier") { list = []; return; }
+      if (!step.billing) return;
+      const where = stationName(state, step.station);
+      if (step.billing.fee === "pf") list.push({ label: `Professional fee (${where})` });
+      step.billing.items.forEach((item) => list.push({ label: item }));
+      if (step.billing.note) list.push({ label: `Note from ${where}`, note: step.billing.note, at: step.doneAt ?? null });
+    });
+    return list.map((c, i) => ({ ...c, key: `${i}:${c.label}` }));
+  }
+  const payLeft = (v) => payDue(v).filter((c) => !(payTicked[v.id] ?? []).includes(c.key));
+  function payCheckBlock(v) {
+    const due = payDue(v);
+    if (!due.length) return "";
+    const ticked = payTicked[v.id] ?? [];
+    const charges = due.filter((c) => !c.note).length;
+    const left = payLeft(v).length;
+    return `<div class="paycheck${left ? "" : " all"}" data-paycheck="${v.id}">
+      <p class="pc-h">💳 To charge · ${charges} item${charges === 1 ? "" : "s"}${due.length > charges ? ` + doctor's note` : ""} <small>Tick each one once it is charged</small></p>
+      ${due.map((c) => `<button type="button" class="pc-item${c.note ? " note" : ""}${ticked.includes(c.key) ? " on" : ""}" data-act="payTick" data-id="${v.id}" data-key="${esc(c.key)}" aria-pressed="${ticked.includes(c.key)}"><span class="pc-box">${ticked.includes(c.key) ? "✓" : ""}</span>${c.note ? `<span><b>📝 ${esc(c.label)}${c.at ? ` <small>· ${formatTime(c.at)}</small>` : ""}</b><span class="pc-text">${esc(c.note)}</span><small>Tick once read and applied</small></span>` : `<span class="pc-label">${esc(c.label)}</span>`}</button>`).join("")}
+      <p class="pc-left">${left ? `⚠ ${left} left to tick before Complete or Call next` : "✓ All charged. You can complete the visit."}</p></div>`;
+  }
+  /** Stops a cashier patient from being completed (Complete, Call next …) until each charge is ticked. */
+  function payBlocked(visits) {
+    const v = visits.find((x) => { const step = currentStep(x); return step && step.status === "called" && findStation(state, step.station)?.service === "cashier" && payLeft(x).length; });
+    if (!v) return false;
+    const left = payLeft(v);
+    toast(`${ticketLabel(v, currentStep(v).station)} still has ${left.length} to tick: ${left.map((c) => (c.note ? "the doctor's note" : c.label)).join(", ")}. Tick each one once charged. (Patient left without paying? Press Did not respond.)`, true, 9000);
+    const box = document.querySelector(`[data-paycheck="${v.id}"]`);
+    if (box) { box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash"); box.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    return true;
+  }
   // The doctor's note to the Cashier being typed, per patient (kept while the station screen refreshes).
   const billingNote = {};
   document.addEventListener("input", (event) => { const id = event.target.dataset?.billNote; if (id) billingNote[id] = event.target.value; });
@@ -6822,9 +6880,8 @@ function downloadQueueReport(xlsx, state, now) {
                 <p class="who">${esc(v.name)}${chatTag(v)}${groupTag(v, true) ? ` ${groupTag(v, true).replace('<span class="tag ', '<span style="vertical-align:middle" class="tag ')}` : ""}${v.newPatient ? ` <span class="tag new" style="vertical-align:middle">New patient</span>` : ""}</p>${procTags(v, station.code, true) ? `<p style="margin:6px 0 0">${procTags(v, station.code, true)}</p>` : ""}
                 ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
                 <p class="meta">Called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${step.calls > 1 ? ` · called ${step.calls}×` : ""}${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
-                ${station.service === "cashier" && payItems(state, v).length ? `<div class="topay">💳 <b>To pay:</b> ${payItems(state, v).map(esc).join(" · ")}</div>` : ""}
-                ${station.service === "cashier" ? payNotes(state, v).map((n) => `<div class="paynote"><b>📝 Note from ${esc(n.station)}</b>${n.at ? ` <small>· ${formatTime(n.at)}</small>` : ""}<br>${esc(n.note)}</div>`).join("") : ""}
-                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button>${consult || charges.length ? "" : `<button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
+                ${station.service === "cashier" ? payCheckBlock(v) : ""}
+                <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button>${consult || charges.length ? "" : `<button class="btn gold${station.service === "cashier" && payLeft(v).length ? " locked" : ""}" data-act="complete" data-id="${v.id}"${station.service === "cashier" && payLeft(v).length ? ` title="Tick every charge first, once charged"` : ""}>${station.service === "cashier" && payLeft(v).length ? "🔒" : "✓"} ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
                 ${consult ? billingPanel(v, upcoming, cashier) : ""}${charges.length ? chargesPanel(v, cashier, charges) : ""}
                 ${timedBlock(v, station)}
                 ${sendMenu(v, others)}</div>`;
@@ -6837,7 +6894,7 @@ function downloadQueueReport(xlsx, state, now) {
         <div class="col">
           ${timedPanel(station)}
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(station.name)}</h2><p>Priority lane patients are called first, then in arrival order.${reorder ? " Drag ⠿ to change who is called next." : ""}</p></div></div>
-            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" && payItems(state, v).length ? ` <span class="tag pay">💳 ${payItems(state, v).map(esc).join(", ")}</span>` : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" ? payDue(v).filter((c) => !c.note).map((c) => ` <span class="tag pay">💳 ${esc(c.label)}</span>`).join("") : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -8322,6 +8379,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cancel": { const v = state.visits.find((x) => x.id === id); if (v && confirm(`Cancel ${currentLabel(v)}${v.name ? ` (${v.name})` : ""}?`)) dispatch({ type: "cancel", visitId: id }); break; }
       case "requeue": dispatch({ type: "requeue", visitId: id }, "Back in line."); break;
       case "callNext": {
+        if (payBlocked(servingAt(state, station))) break;
         // Calling the next patient completes the one being served without charges, so a typed doctor's note would be lost.
         const unsent = servingAt(state, station).some((v) => (billingNote[v.id] ?? "").trim());
         if (unsent && !confirm("The doctor's note to the Cashier is not sent yet. Press Professional fee → Cashier (or a Complete button) first to send it.\n\nCall the next patient anyway?")) break;
@@ -8353,12 +8411,14 @@ function downloadQueueReport(xlsx, state, now) {
       case "popupClear": popups = []; renderPopups(); break;
       case "popupCall": {
         popups = popups.filter((p) => p.id !== id); renderPopups();
+        if (payBlocked(servingAt(state, station))) break;
         const unsent = servingAt(state, station).some((v) => (billingNote[v.id] ?? "").trim());
         if (unsent && !confirm("The doctor's note to the Cashier is not sent yet. Press Professional fee → Cashier (or a Complete button) first to send it.\n\nCall this patient anyway?")) break;
         dispatch({ type: "call", station, visitId: id }).then(warnIfSilent);
         break;
       }
       case "callOne": {
+        if (payBlocked(servingAt(state, station))) break;
         const unsent = servingAt(state, station).some((v) => (billingNote[v.id] ?? "").trim());
         if (unsent && !confirm("The doctor's note to the Cashier is not sent yet. Press Professional fee → Cashier (or a Complete button) first to send it.\n\nCall this patient anyway?")) break;
         dispatch({ type: "call", station, visitId: id }).then(warnIfSilent);
@@ -8372,6 +8432,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "callTogether": {
         const ids = chosenFor(station);
         if (ids.length < 2) break;
+        if (payBlocked(servingAt(state, station).filter((v) => !ids.includes(v.id)))) break;
         // From the Nursing station only while the clinic is free (calling completes the doctor's patient).
         const busy = view === "desk" ? servingAt(state, station)[0] : null;
         if (busy) { toast(`${stationName(state, station)} is still with ${ticketLabel(busy, station)}. Call in when the doctor is free.`, true); break; }
@@ -8394,18 +8455,28 @@ function downloadQueueReport(xlsx, state, now) {
         const v = state.visits.find((x) => x.id === id);
         const step = v && currentStep(v);
         if (!v || !step || step.station !== station) break;
+        const owed = findStation(state, station)?.service === "cashier" ? payDue(v) : [];
+        if (owed.length && !confirm(`${ticketLabel(v, station)} has charges:\n\n${owed.map((c) => (c.note ? `📝 ${c.label}: ${c.note}` : `💳 ${c.label}`)).join("\n")}\n\nWere ALL of them charged?`)) break;
         if (!confirm(`Move ${ticketLabel(v, station)}${v.name ? ` (${v.name})` : ""} to Served here today without calling?\n\nUse this when the patient was already seen. ${v.steps.indexOf(step) < v.steps.length - 1 ? `They go on to ${stationName(state, v.steps[v.steps.indexOf(step) + 1].station)}.` : "This finishes their visit."} ↩ Back to line undoes it.`)) break;
         dispatch({ type: "complete", visitId: id }, `${ticketLabel(v, station)} moved to Served here today.`);
         break;
       }
       case "backToLine": dispatch({ type: "backToLine", station, visitId: id }, (r) => `${r.label} is back in the waiting line (not called).`); break;
       case "callBack": dispatch({ type: "callBack", station, visitId: id }, (r) => `${r.label} called back — shown on the TV.`).then(warnIfSilent); break;
+      case "payTick": {
+        const list = payTicked[id] ?? (payTicked[id] = []);
+        const key = el.dataset.key;
+        payTicked[id] = list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+        if (view === "station") updateStation();
+        break;
+      }
       case "recall": dispatch({ type: "recall", visitId: id }).then(warnIfSilent); break;
       case "miss": dispatch({ type: "miss", visitId: id }); break;
       case "uncall": dispatch({ type: "uncall", visitId: id }, (r) => `${r.label} is back in the waiting line (not called).`); break;
       case "completeSend":
       case "complete": {
         if (act === "completeSend" && !sendChoice[id]) break;
+        { const v = state.visits.find((x) => x.id === id); if (v && payBlocked([v])) break; }
         const sendTo = act === "completeSend" ? sendChoice[id] : send;
         if (act === "completeSend") delete sendChoice[id];
         // At a clinic, a doctor's note or checked charges go along even with "Complete and send to" (no professional fee).
