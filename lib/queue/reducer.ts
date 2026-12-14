@@ -1,4 +1,4 @@
-import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, CardBox, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
+import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, CardBox, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitEvent, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
 import { accessKeys } from "./access";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
@@ -694,13 +694,91 @@ export const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System c
  */
 /** configOk: the server already knows whether this person may change System configuration (staff accounts). */
 /** access: a co-admin's parts of System configuration (access.ts); they may change only the settings of those parts. */
-export type ActionOptions = { configOk?: boolean; access?: string[] };
+/** by: the staff account's name, written in the visits' activity (History). */
+export type ActionOptions = { configOk?: boolean; access?: string[]; by?: string };
 export function applyAction(previous: QueueState | null | undefined, action: QueueAction, now: number, options: ActionOptions = {}): { state: QueueState; result: ActionResult } {
   const base = ensureDay(previous, now);
   const state = structuredClone(base);
   const result = run(state, action, now, options);
+  if (result.ok && action.type !== "tvStatus") logChanges(base, state, now, options.by);
   return { state: result.ok ? state : base, result };
 }
+
+// ---------- 🕘 Visit activity (History → visit details): each change an action makes, with when and who ----------
+const LOG_MAX = 150;
+const EDIT_FIELDS: [keyof Visit, string][] = [["name", "Name"], ["mobile", "Cellphone"], ["birthDate", "Birthday"], ["requestingPhysician", "Requesting physician"], ["hmo", "HMO"], ["loa", "LOA"], ["notes", "Notes"], ["newPatient", "New patient"], ["appointment", "Appointment"]];
+/** What the doctor (or the station) chose, as written in the activity: "Professional fee, Medical certificate" or "No charge". */
+export function billingText(billing: Billing | undefined, consultation: boolean): string {
+  if (!billing) return "";
+  const parts = [billing.fee === "pf" ? "Professional fee" : consultation ? "No charge" : "", ...billing.items].filter(Boolean);
+  return parts.join(", ") || "No charges";
+}
+/** Compares the visits before and after an action and adds what changed to each visit's log. */
+function logChanges(before: QueueState, after: QueueState, now: number, by?: string) {
+  const old = new Map(before.visits.map((visit) => [visit.id, visit]));
+  const consultation = (code: string) => findStation(after, code)?.service === "consultation";
+  for (const visit of after.visits) {
+    const prev = old.get(visit.id);
+    const events: VisitEvent[] = [];
+    const add = (what: string, extra: Omit<VisitEvent, "at" | "what" | "by"> = {}) => {
+      const event: VisitEvent = { at: now, what };
+      for (const [key, value] of Object.entries(extra)) if (value) (event as Record<string, unknown>)[key] = value;
+      if (by) event.by = by;
+      events.push(event);
+    };
+    if (!prev) {
+      add(visit.expected ? "preregistered" : visit.registered === false ? "number" : "registered", { detail: visit.registered === false && !visit.expected ? "" : visit.steps.map((step) => step.station).join(" → ") });
+      for (const step of visit.steps) if (step.status === "called") add("called", { station: step.station });
+    } else {
+      if (!prev.cancelled && visit.cancelled) add("cancelled");
+      if (prev.cancelled && !visit.cancelled) add("restored");
+      if (!prev.clearedAt && visit.clearedAt) add("cleared");
+      if (prev.expected && !visit.expected) add("arrived");
+      if ((visit.regCalls ?? 0) > (prev.regCalls ?? 0)) add("regcalled", { detail: (visit.regCalls ?? 0) > 1 ? `${visit.regCalls}×` : "" });
+      const justRegistered = prev.registered === false && visit.registered !== false;
+      if (justRegistered) add("registered", { detail: visit.steps.map((step) => step.station).join(" → ") });
+      if (!prev.verified && visit.verified && visit.source === "self") add("verified");
+      if (prev.priority !== visit.priority) add("priority", { detail: visit.priority ? "on" : "off" });
+      const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
+      if (edited.length && !justRegistered) add("edited", { detail: edited.join(", ") });
+      if (!prev.messagedAt && visit.messagedAt) add("messaged");
+      for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]] as const) {
+        if (visit[key] && visit[key] !== prev[key]) add("telegram", { detail: kind });
+      }
+      if (visit.smsErrorAt && visit.smsErrorAt !== prev.smsErrorAt) add("telegramfail", { detail: visit.smsError ?? "" });
+      const timedBefore = new Set((prev.timed ?? []).map((entry) => entry.setAt));
+      for (const entry of visit.timed ?? []) if (!timedBefore.has(entry.setAt)) add("timed", { station: entry.station, detail: `${entry.minutes} min` });
+      const prevSteps = new Map(prev.steps.map((step) => [step.id, step]));
+      const finished = visit.steps.some((step) => step.status === "done" && prevSteps.get(step.id)?.status !== "done");
+      visit.steps.forEach((step, index) => {
+        const was = prevSteps.get(step.id);
+        if (!was) {
+          if (step.status === "called") add("calledback", { station: step.station });
+          else if (!finished && !justRegistered) add("added", { station: step.station });
+          return;
+        }
+        if (step.vitalsCalledAt && step.vitalsCalledAt !== was.vitalsCalledAt) add("vitalscalled", { station: step.station });
+        if (step.vitalsDoneAt && !was.vitalsDoneAt) add("vitalsdone", { station: step.station });
+        if (!step.vitalsDoneAt && was.vitalsDoneAt) add("vitalsundone", { station: step.station });
+        if (step.calls > was.calls && step.calledAt) add(step.calls > 1 ? "recalled" : "called", { station: step.station, detail: step.calls > 1 ? `${step.calls}×` : "" });
+        if (step.status === "missed" && was.status !== "missed") add("missed", { station: step.station });
+        if (was.status === "called" && step.status === "waiting" && !step.calledAt) add("uncalled", { station: step.station });
+        if (was.status === "missed" && step.status === "waiting") add("requeued", { station: step.station });
+        if (step.status === "done" && was.status !== "done") {
+          const next = visit.steps.slice(index + 1).find((other) => other.status !== "done");
+          add("done", { station: step.station, to: next?.station, detail: step.billing && !was.billing ? billingText(step.billing, consultation(step.station)) : "", note: step.billing && !was.billing ? step.billing.note : "" });
+        }
+        if (was.status === "done" && step.status !== "done") add("backtoline", { station: step.station });
+        const paidBefore = new Set(was.paid ?? []), paidNow = new Set(step.paid ?? []);
+        for (const key of paidNow) if (!paidBefore.has(key)) add("charged", { station: step.station, detail: key.replace(/^\d+:/, "") });
+        for (const key of paidBefore) if (!paidNow.has(key)) add("uncharged", { station: step.station, detail: key.replace(/^\d+:/, "") });
+      });
+      for (const step of prev.steps) if (!visit.steps.some((other) => other.id === step.id)) add("removed", { station: step.station });
+    }
+    if (events.length) visit.log = [...(visit.log ?? []), ...events].slice(-LOG_MAX);
+  }
+}
+
 
 /** A laminated card of this box that was called and has no queue number yet. */
 const openCard = (state: QueueState, number: number, box: CardBox) => state.cards.find((item) => item.number === number && cardBoxOf(item.box) === box && !item.givenAt);
@@ -1109,6 +1187,17 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       announce(state, { at: now, kind: "ticket", label: ticketLabel(visit, step.station), station: step.station });
       return { ok: true };
     }
+    case "payTick": {
+      // 💳 The Cashier ticks each charge once it is charged; kept on the server, so another screen or a reload keeps it.
+      const visit = findVisit(action.visitId);
+      const step = visit && currentStep(visit);
+      if (!visit || !step || step.status !== "called" || findStation(state, step.station)?.service !== "cashier") return fail("That patient is not being served at the Cashier.");
+      const key = clean(action.key, 90);
+      if (!key) return fail("Choose a charge.");
+      const list = (step.paid ?? []).filter((item) => item !== key);
+      step.paid = action.on ? [...list, key].slice(-40) : list;
+      return { ok: true };
+    }
     case "uncall": {
       // Undoes a call made by mistake: the patient waits again at this station, in their old place, without being called.
       // The TV takes them off "Now serving" (it only shows patients being served).
@@ -1333,6 +1422,7 @@ function cleanBilling(input: Billing | undefined, charges: string[] = []): Billi
 function withoutBilling(step: Step): Step {
   const copy = { ...step };
   delete copy.billing;
+  delete copy.paid;
   return copy;
 }
 
@@ -1342,7 +1432,8 @@ export function withoutSecrets(state: QueueState): QueueState {
   const { configPin, sms, ...settings } = state.settings;
   // Only the known fields: settings saved before (e.g. an old SMS gateway password) never reach a screen.
   const smsView: SmsSettings | undefined = sms ? { enabled: sms.enabled, telegramBot: sms.telegramBot, autoAssigned: sms.autoAssigned, autoIssued: sms.autoIssued, autoNext: sms.autoNext, autoTurn: sms.autoTurn, autoThanks: sms.autoThanks, assignedText: smsTextOf(sms, "assigned"), issuedText: smsTextOf(sms, "issued"), nextText: smsTextOf(sms, "next"), turnText: smsTextOf(sms, "turn"), thanksText: smsTextOf(sms, "thanks"), telegramTokenSet: Boolean(sms.telegramToken) } : undefined;
-  return { ...state, settings: { ...settings, ...(smsView ? { sms: smsView } : {}), configPinSet: Boolean(configPin) } };
+  // 🕘 The visits' activity stays on the server (History → visit details), so screens get no more to download.
+  return { ...state, settings: { ...settings, ...(smsView ? { sms: smsView } : {}), configPinSet: Boolean(configPin) }, visits: state.visits.map((visit) => { if (!visit.log) return visit; const copy = { ...visit }; delete copy.log; return copy; }) };
 }
 
 export function publicView(state: QueueState): QueueState {

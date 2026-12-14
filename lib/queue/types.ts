@@ -54,6 +54,8 @@ export type Step = {
   billing?: Billing;
   /** Procedures tagged at registration for this service (e.g. Chest PA), shown at the station. */
   procedures?: string[];
+  /** 💳 Cashier: the charges (and doctor's notes) ticked as charged, by their checklist key (e.g. "1:Medical certificate"). */
+  paid?: string[];
   /** ⏱ A timed test (e.g. the 2nd blood draw of a fasting test): which draw this is. */
   timedDraw?: number;
   /** A line the patient left for a timed test: their old place in it, kept for when they come back. */
@@ -62,6 +64,12 @@ export type Step = {
 
 /** ⏱ Fasting / timed test: the patient comes back to this station when the time is up. */
 export type TimedReturn = { station: string; readyAt: number; setAt: number; minutes: number; draw: number };
+
+/**
+ * 🕘 One thing that happened in a visit, for History → visit details: when, what (a short code, e.g. "called", "done"),
+ * at which station, by which staff account (when staff sign in with accounts), and details (charges, next station …).
+ */
+export type VisitEvent = { at: number; what: string; station?: string; to?: string; by?: string; detail?: string; note?: string };
 
 /** note: the doctor's note to the Cashier, e.g. a discount or an adjusted fee. */
 export type Billing = { fee: "pf" | "none"; items: string[]; note?: string };
@@ -132,6 +140,8 @@ export type Visit = {
   smsError?: string;
   smsErrorAt?: number | null;
   steps: Step[];
+  /** 🕘 Everything that happened in the visit (oldest first, at most 150), kept for History. Not sent to screens. */
+  log?: VisitEvent[];
 };
 
 /**
@@ -365,6 +375,8 @@ export type QueueAction =
   | { type: "call"; station: string; visitId?: string; visitIds?: string[] }
   | { type: "recall"; visitId: string }
   | { type: "uncall"; visitId: string }
+  /** 💳 Cashier: tick (on) or untick a charge of the checklist once charged; key as in the checklist (e.g. "1:Medical certificate"). */
+  | { type: "payTick"; visitId: string; key: string; on: boolean }
   | { type: "complete"; visitId: string; sendTo?: string; billing?: Billing }
   /** ⏱ Fasting / timed test: the patient comes back to this station after these minutes (5 to 180); completes the service being given here. */
   | { type: "setTimed"; visitId: string; station: string; minutes: number }
