@@ -193,6 +193,10 @@ a.btn { text-decoration: none; }
 @keyframes np-in { from { transform: translateX(110%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes np-bar { from { width: 100%; } to { width: 0; } }
 .np-ctl { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.win-warn { border: 0; background: #fde7e4; color: #b3261e; border-radius: 999px; padding: 2px 8px; margin-left: 4px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.win-help ol { margin: 0; padding-left: 22px; display: grid; gap: 12px; font-size: 15px; line-height: 1.45; }
+.win-help .copy-row { display: flex; gap: 6px; margin-top: 6px; } .win-help .copy-row input { flex: 1; min-width: 0; font: 600 14px Consolas, monospace; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); }
+.win-help .note { background: #fff7e3; border-left: 4px solid #f5b301; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 0; }
 .tone-ctl { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; align-self: center; font-size: 13px; white-space: nowrap; } .tone-ctl label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted); } .tone-ctl select { padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card, #fff); font: inherit; }
 .together-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; } .together-bar .hint { font-size: 12px; color: var(--muted); }
 .together-box { width: 18px; height: 18px; accent-color: var(--primary, #8b6512); flex: none; cursor: pointer; }
@@ -2545,7 +2549,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.6";
+const BOARD_VERSION = "2026-12-14.7";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3184,6 +3188,7 @@ function downloadQueueReport(xlsx, state, now) {
   async function poll() {
     clearTimeout(pollTimer);
     if (sync.mode === "local") return;
+    lastPollAt = Date.now();
     const before = syncKey();
     const started = actionCount;
     let changed = false;
@@ -3220,6 +3225,13 @@ function downloadQueueReport(xlsx, state, now) {
     else refreshSync();
     pollTimer = setTimeout(poll, POLL_MS);
   }
+  // 🪟 Minimized: after 5 minutes the browser slows a hidden page's timers to once a minute, so a new patient's sound and
+  // notification could come a minute late. A worker's ticks are not slowed: they keep checking every 2 seconds.
+  let lastPollAt = 0;
+  try {
+    const ticker = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 2000);"], { type: "text/javascript" })));
+    ticker.onmessage = () => { if (document.hidden && sync.mode !== "local" && Date.now() - lastPollAt > POLL_MS * 2.5) void poll(); };
+  } catch { /* no workers: the normal timer still polls */ }
 
   async function dispatch(action, success) {
     let result;
@@ -4502,7 +4514,7 @@ function downloadQueueReport(xlsx, state, now) {
     });
   }
   /** The station's tone choice: Off or one of the tones, with ▶ to hear it (kept on this computer). */
-  const toneControl = (code) => `<span class="tone-ctl" title="A sound on this computer when a new patient joins this line"><label>🔔 New patient sound <select data-tone="${esc(code)}" aria-label="Sound for a new patient">${`<option value="off"${toneOf(code) === "off" ? " selected" : ""}>Off</option>`}${Object.entries(STATION_TONES).map(([id, t]) => `<option value="${id}"${toneOf(code) === id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label><button type="button" class="btn sm ghost" data-act="toneTest" data-tone-of="${esc(code)}" title="Hear it">▶</button><label class="np-ctl" title="A pop-up at the right edge of this screen when a new patient joins this line (kept on this computer)"><input type="checkbox" data-popup="${esc(code)}"${popupOn(code) ? " checked" : ""}> 🪧 Pop-up</label></span>`;
+  const toneControl = (code) => `<span class="tone-ctl" title="A sound on this computer when a new patient joins this line"><label>🔔 New patient sound <select data-tone="${esc(code)}" aria-label="Sound for a new patient">${`<option value="off"${toneOf(code) === "off" ? " selected" : ""}>Off</option>`}${Object.entries(STATION_TONES).map(([id, t]) => `<option value="${id}"${toneOf(code) === id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label><button type="button" class="btn sm ghost" data-act="toneTest" data-tone-of="${esc(code)}" title="Hear it">▶</button><label class="np-ctl" title="A pop-up at the right edge of this screen when a new patient joins this line (kept on this computer)"><input type="checkbox" data-popup="${esc(code)}"${popupOn(code) ? " checked" : ""}> 🪧 Pop-up</label><label class="np-ctl" title="A Windows notification (bottom right of the screen) when a new patient joins this line while the Queue Board is minimized or behind another window (kept on this computer)"><input type="checkbox" data-winnote${winNoteOn() ? " checked" : ""}> 🪟 Windows</label>${winNoteOn() && !winNoteReady() ? `<button type="button" class="win-warn" data-act="winNoteHelp" title="Windows notifications are not working on this computer yet">⚠ Not working · how to fix</button>` : ""}</span>`;
   // The patients already seen waiting at each station screen, to sound the tone only for new ones.
   const stationSeen = {};
   function toneForNewPatients(code, waitingIds) {
@@ -4515,7 +4527,68 @@ function downloadQueueReport(xlsx, state, now) {
     const timedFresh = fresh.some((id) => currentStep(state.visits.find((v) => v.id === id) ?? { steps: [] })?.timedDraw);
     if (fresh.length && (toneOf(code) !== "off" || timedFresh)) playTone(toneOf(code) === "off" ? "ding" : toneOf(code));
     newPatientPopups(code, waitingIds, fresh);
+    winNotify(fresh);
   }
+  // ---- 🪟 Windows notifications: new patients while the Queue Board is minimized or behind another window ----
+  // Browsers allow them only on https or localhost; on http://192.168.x.x each computer allows the address once (see the help).
+  const WIN_KEY = "thsc-queue-winnote";
+  const winNoteOn = () => readSetting(WIN_KEY) === "on";
+  const winNoteReady = () => winNoteOn() && window.isSecureContext && "Notification" in window && Notification.permission === "granted";
+  const winIcon = () => `${location.origin}/logo-small.png`;
+  function winNotify(fresh) {
+    if (!fresh.length || !winNoteReady() || (!document.hidden && document.hasFocus())) return;
+    fresh.slice(0, 3).forEach((id) => {
+      const v = state.visits.find((x) => x.id === id);
+      const step = v && currentStep(v);
+      if (!step) return;
+      const place = waitingFor(state, step.station).findIndex((x) => x.id === v.id) + 1;
+      try {
+        const note = new Notification(`${step.timedDraw ? `⏱ ${ordinal(step.timedDraw)} draw due` : "🔔 New patient"} · ${stationName(state, step.station)}`, {
+          body: `${ticketLabel(v, step.station)}${v.name ? ` · ${v.name}` : ""}${place ? `\n${place === 1 ? "Next in line" : `${place} in line`}` : ""}`,
+          tag: `thsc-${id}`, icon: winIcon(),
+        });
+        note.onclick = () => { window.focus(); note.close(); };
+      } catch { /* not shown */ }
+    });
+  }
+  async function enableWinNote(input) {
+    if (!window.isSecureContext || !("Notification" in window)) { input.checked = false; showWinHelp("address"); return; }
+    let allowed = Notification.permission;
+    if (allowed === "default") allowed = await Notification.requestPermission();
+    if (allowed !== "granted") { input.checked = false; showWinHelp("blocked"); return; }
+    writeSetting(WIN_KEY, "on");
+    try { new Notification("🪟 Windows notifications are on", { body: "New patients will show here even when the Queue Board is minimized.", icon: winIcon() }); } catch { /* not shown */ }
+    toast("Windows notifications are on for this computer. A test notification was sent.");
+    if (view === "station") updateStation();
+  }
+  function showWinHelp(why = winNoteReasonNow()) {
+    const edge = /Edg\//.test(navigator.userAgent);
+    const browser = edge ? "Microsoft Edge" : "Google Chrome";
+    const flag = `${edge ? "edge" : "chrome"}://flags/#unsafely-treat-insecure-origin-as-secure`;
+    const copyRow = (value, label) => `<div class="copy-row"><input readonly value="${esc(value)}" aria-label="${esc(label)}" data-copy-src><button type="button" class="btn sm outline" data-act="copyText">📋 Copy</button></div>`;
+    const steps = why === "address" ? `
+      <p style="margin:0">${esc(browser)} shows notifications only for a secure address. This computer opens the Queue Board at <b>${esc(location.origin)}</b>, so allow it once on this computer:</p>
+      <ol>
+        <li>Copy this and paste it in the address bar of a <b>new tab</b>, then press Enter:${copyRow(flag, "Settings address")}</li>
+        <li>At <b>Insecure origins treated as secure</b>, paste this address in the box:${copyRow(location.origin, "Queue Board address")}</li>
+        <li>Set it to <b>Enabled</b>, then press <b>Restart</b> at the bottom (the browser closes and opens again).</li>
+        <li>Back on the Queue Board, tick <b>🪟 Windows</b> again and press <b>Allow</b>.</li>
+      </ol>` : `
+      <p style="margin:0">Notifications are blocked for this page.</p>
+      <ol>
+        <li>Click the icon at the left of the address bar (ⓘ or 🔒), then <b>Site permissions</b> / <b>Site settings</b>.</li>
+        <li>Set <b>Notifications</b> to <b>Allow</b>, then reload this page (F5).</li>
+        <li>Tick <b>🪟 Windows</b> again.</li>
+      </ol>`;
+    let box = $("#win-help");
+    if (!box) { box = document.createElement("div"); box.id = "win-help"; document.body.appendChild(box); }
+    box.innerHTML = `<div class="modal-bg" data-act="winHelpCloseBg"><section class="panel modal win-help" style="width:min(640px,100%)" role="dialog" aria-label="Windows notifications">
+      <div class="panel-h"><div><h2>🪟 Windows notifications</h2><p>New patients at the bottom right, even when minimized.</p></div><button type="button" class="btn sm ghost" data-act="winHelpClose">Close</button></div>
+      <div class="panel-b" style="display:grid;gap:14px">${steps}
+        <p class="note">Still nothing? In Windows <b>Settings → System → Notifications</b>, turn on notifications and <b>${esc(browser)}</b>, and turn off <b>Do not disturb</b> / Focus.</p>
+      </div></section></div>`;
+  }
+  const winNoteReasonNow = () => (!window.isSecureContext || !("Notification" in window) ? "address" : "blocked");
 
   // ---- 🪧 New patient pop-up: a card at the right edge of the station screen for each patient who joins its line,
   // with Call now. It goes away by itself after a while, when the patient is called, or with ✕. Each station turns
@@ -4587,6 +4660,11 @@ function downloadQueueReport(xlsx, state, now) {
   // Hovering a card keeps it: its time starts again when the pointer leaves.
   document.addEventListener("pointerover", (event) => { const card = event.target.closest?.(".np-card"); const p = card && popups.find((x) => x.id === card.dataset.np); if (p) p.at = Date.now() - 1000; });
   document.addEventListener("change", (event) => {
+    if (event.target.matches?.("[data-winnote]")) {
+      if (event.target.checked) void enableWinNote(event.target);
+      else { writeSetting(WIN_KEY, null); if (view === "station") updateStation(); }
+      return;
+    }
     const popup = event.target.closest?.("[data-popup]");
     if (popup) { writeSetting(popupKey(popup.dataset.popup), popup.checked ? "on" : "off"); if (!popup.checked) { popups = popups.filter((p) => p.code !== popup.dataset.popup); renderPopups(); } return; }
     const select = event.target.closest?.("[data-tone]");
@@ -8405,6 +8483,17 @@ function downloadQueueReport(xlsx, state, now) {
       case "procOther": {
         const text = (prompt(`Another ${stationName(state, code)} procedure:`) || "").trim().slice(0, 60);
         if (text) { const list = form.procedures[code] ?? []; if (!list.includes(text)) form.procedures[code] = [...list, text]; renderProcChoices(); }
+        break;
+      }
+      case "winNoteHelp": showWinHelp(); break;
+      case "winHelpClose": $("#win-help").innerHTML = ""; break;
+      case "winHelpCloseBg": if (event.target === el) $("#win-help").innerHTML = ""; break;
+      case "copyText": {
+        const input = el.parentElement.querySelector("[data-copy-src]");
+        input.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { /* not copied */ }
+        toast(ok ? "Copied. Paste it with Ctrl+V." : "Press Ctrl+C to copy the selected text.");
         break;
       }
       case "popupClose": popups = popups.filter((p) => p.id !== id); renderPopups(); break;
