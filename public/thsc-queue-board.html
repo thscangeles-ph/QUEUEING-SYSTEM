@@ -464,8 +464,12 @@ tr.cancelled td { opacity: .55; }
 .soon-route .rs.done { background: #edf5e8; border-color: #cfe2c0; color: #41612c; } .soon-route .rs.now { background: #fff2c8; border-color: #e6c66b; color: #6f4e0a; font-weight: 700; }
 .soon-route .rs.here { background: #2f281c; border-color: #2f281c; color: #f0c864; font-weight: 700; } .soon-route .ar { color: #b8ab92; }
 .wlist.soon-list { max-height: 430px; overflow-y: auto; padding-right: 4px; }
-.wlist.served { max-height: 360px; overflow-y: auto; }
+.wlist.served { max-height: 460px; overflow-y: auto; }
 /* Served here today: the number and name keep their width; the buttons go to the next line when there is no room. */
+/* 💳 What the doctor ticked for each patient served here (Professional fee / No charge, charges, note). */
+.wlist .ticked { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; } .wlist .ticked .tk { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.3; border-radius: 999px; padding: 2px 9px; background: #fde8d4; color: #8a4a12; }
+.wlist .ticked .tk.pf { background: #e2f2e8; color: #1f6b3f; } .wlist .ticked .tk.nc { background: #ece8df; color: #5e5443; } .wlist .ticked .tk.none { background: #fde7e4; color: #b3261e; }
+.wlist .ticked .tk.note { background: #fff4cc; color: #5c4710; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wlist .ticked .tk-sep { color: var(--muted); align-self: center; }
 .wlist.served li { flex-wrap: wrap; row-gap: 6px; justify-content: flex-end; } .wlist.served li .who { flex: 1 1 220px; min-width: 200px; } .wlist.served li .who b.mono { white-space: nowrap; }
 .wlist .pos { width: 22px; text-align: right; color: var(--primary); font-weight: 700; }
 .wlist .who { flex: 1; min-width: 0; }
@@ -2549,7 +2553,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.8";
+const BOARD_VERSION = "2026-12-14.9";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -6931,6 +6935,18 @@ function downloadQueueReport(xlsx, state, now) {
     const missed = state.visits.filter((v) => { const s = currentStep(v); return !v.cancelled && s?.station === station.code && s.status === "missed"; });
     // Patients this station already served today (latest first), kept so they can be called back.
     const lastDoneHere = (v) => Math.max(...v.steps.filter((s) => s.station === station.code && s.status === "done").map((s) => s.doneAt ?? 0));
+    // 💳 What the doctor ticked for each patient (Professional fee or No charge, other charges, the note), to check later.
+    const tickedHere = (v) => {
+      const isConsult = station.service === "consultation";
+      if (!isConsult && !chargesOf(station).length) return "";
+      const done = v.steps.filter((s) => s.station === station.code && s.status === "done");
+      return `<div class="ticked">${done.map((s) => {
+        const b = s.billing;
+        if (!b) return `<span class="tk none" title="Completed without choosing Professional fee or No charge (e.g. with Call next)">⚠ Nothing ticked</span>`;
+        const parts = [b.fee === "pf" ? `<span class="tk pf">💳 Professional fee</span>` : isConsult ? `<span class="tk nc">No charge</span>` : b.items.length ? "" : `<span class="tk nc">No charges</span>`, ...b.items.map((item) => `<span class="tk">${esc(item)}</span>`), b.note ? `<span class="tk note" title="${esc(b.note)}">📝 ${esc(b.note)}</span>` : ""];
+        return parts.join("");
+      }).join(`<span class="tk-sep">·</span>`)}</div>`;
+    };
     const served = state.visits
       .filter((v) => !v.cancelled && currentStep(v)?.station !== station.code && v.steps.some((s) => s.station === station.code && s.status === "done"))
       .sort((a, b) => lastDoneHere(b) - lastDoneHere(a));
@@ -6994,7 +7010,7 @@ function downloadQueueReport(xlsx, state, now) {
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
           <section class="panel"><div class="panel-h"><div><h2>Served here today</h2><p>Queue numbers stay here. 📢 Call again calls the patient back to ${esc(station.name)}; ↩ Back to line puts a patient called or completed by mistake back in the waiting line.</p></div><span class="count">${served.length}</span></div>
-            <div class="panel-b">${served.length ? `<ul class="wlist served">${served.map((v) => { const busy = currentStep(v)?.status === "called"; return `<li><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)} · done ${formatTime(lastDoneHere(v))} · ${whereNow(v)}</span></div>${timedServed(v, station)}${servedFinish(v)}<button class="btn sm ghost" data-act="backToLine" data-station="${esc(station.code)}" data-id="${v.id}" title="Called or completed by mistake: back to the waiting line in their old place, not called" ${busy ? "disabled" : ""}>↩ Back to line</button><button class="btn sm outline" data-act="callBack" data-station="${esc(station.code)}" data-id="${v.id}" ${busy ? `disabled title="Being served at another station right now"` : ""}>📢 Call again</button></li>`; }).join("")}</ul>` : `<p class="empty">No one served here yet today.</p>`}</div>
+            <div class="panel-b">${served.length ? `<ul class="wlist served">${served.map((v) => { const busy = currentStep(v)?.status === "called"; return `<li><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)} · done ${formatTime(lastDoneHere(v))} · ${whereNow(v)}</span>${tickedHere(v)}</div>${timedServed(v, station)}${servedFinish(v)}<button class="btn sm ghost" data-act="backToLine" data-station="${esc(station.code)}" data-id="${v.id}" title="Called or completed by mistake: back to the waiting line in their old place, not called" ${busy ? "disabled" : ""}>↩ Back to line</button><button class="btn sm outline" data-act="callBack" data-station="${esc(station.code)}" data-id="${v.id}" ${busy ? `disabled title="Being served at another station right now"` : ""}>📢 Call again</button></li>`; }).join("")}</ul>` : `<p class="empty">No one served here yet today.</p>`}</div>
           </section>
         </div>
       </div>`;
