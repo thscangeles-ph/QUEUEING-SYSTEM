@@ -113,6 +113,9 @@ export type Visit = {
   birthDate?: string;
   age?: number | null;
   requestingPhysician?: string;
+  /** 🩺 Two or more requesting physicians: each doctor's name and what they asked for ("XR" a whole service, "XR:Chest PA" one procedure).
+   *  requestingPhysician then holds all their names ("Dr. Santos, Dr. Reyes"). Staff only. */
+  requestedBy?: PhysicianRequest[];
   /** When the clinic was cleared for another doctor: the visit no longer holds its number, and if it was still open it ended then. */
   clearedAt?: number | null;
   /** The tag before the number ("HMO-", "CL1-" …), as set in System configuration when the number was given. */
@@ -173,6 +176,9 @@ export type Announcement = {
   hmo?: boolean;
   destination: string;
 };
+
+/** A requesting physician and the services ("XR") or procedures ("XR:Chest PA") they asked for. */
+export type PhysicianRequest = { name: string; items: string[] };
 
 export type Settings = {
   /** 🩺 Saved doctors for "Requesting physician": staff pick one as they type (and ＋ Save new ones). Staff only. */
@@ -331,6 +337,8 @@ export type VisitInput = {
   /** Age in years, when the birthday is not known. */
   age?: number | null;
   requestingPhysician?: string;
+  /** Two or more requesting physicians, with what each asked for (see Visit.requestedBy). */
+  requestedBy?: PhysicianRequest[];
 };
 
 export type QueueAction =
@@ -367,7 +375,7 @@ export type QueueAction =
   | { type: "verify"; visitId: string }
   /** Fix a patient's details after registration (name, cellphone, birthday or age, requesting physician …). */
   | { type: "savePhysician"; name: string }
-  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string }
+  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string; requestedBy?: PhysicianRequest[] }
   | { type: "markMessaged"; visitId: string }
   /** Records an SMS sent (or not sent, with why) to a patient by the clinic server. */
   | { type: "smsResult"; visitId: string; kind: "assigned" | "issued" | "next" | "turn" | "vitals" | "thanks"; station?: string; ok: boolean; error?: string }
