@@ -420,6 +420,11 @@ tr.cancelled td { opacity: .55; }
 /* Step 2: a service already chosen (each service once) */
 #reg-chips button.chosen { background: #edf5e8; border-color: #cfe2c0; color: #41612c; cursor: default; }
 /* Procedures to tag (Step 2) and their tags at the stations */
+.docs { display: grid; gap: 8px; } .doc-row { border: 1px solid var(--line); background: #fffdf8; border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; } .docs .doc-row:only-of-type { border: 0; background: none; padding: 0; }
+.doc-top { display: flex; gap: 8px; align-items: center; } .doc-top .sugg-wrap { flex: 1; } .doc-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--brown); color: var(--gold-2); font-size: 12px; font-weight: 800; flex: none; }
+.doc-items { font-weight: 400; } .doc-items:empty { display: none; } .doc-all { display: block; color: var(--muted); font-size: 12px; margin: 0 0 5px; } .doc-other { color: var(--muted); font-weight: 400; }
+.doc-add { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .doc-add select { width: auto; flex: 0 1 200px; } .doc-add input { flex: 1 1 200px; width: auto; }
+.doc-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .doc-warn { color: #9b1f35; font-size: 12.5px; font-weight: 600; }
 .proc-box { border: 1px solid #e6c66b; background: #fffaf0; border-radius: 12px; padding: 9px 11px; margin-top: 6px; } .proc-box > b { display: block; font-size: 14px; color: var(--ink); } .proc-box > small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .proc-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; margin: 0 5px 5px 0; font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--ink); } .proc-chip.on { background: var(--brown); border-color: var(--brown); color: var(--gold-2); font-weight: 700; } .proc-chip.add { border-style: dashed; color: var(--muted); }
 .tag.proc { background: #fff2c8; color: #6f4e0a; } .route .rp { font-family: Inter, "Segoe UI", Arial, sans-serif; font-weight: 600; font-size: 11px; } .tag.proc.big { background: var(--gold-2); color: var(--brown); font-size: 14px; padding: 2px 10px; }
@@ -1501,6 +1506,32 @@ function newVisit(state, kind, priority, newPatient, now, source, seq) {
     return visit;
 }
 /** Fills in the patient's details and services, turning an arrival number (01-W) into a ticket (01-C1-W). */
+/** 🩺 Requesting physicians: up to 6 doctors (no repeats), each with up to 40 services or procedures they asked for. */
+function cleanRequests(list) {
+    if (!Array.isArray(list))
+        return [];
+    const result = [];
+    for (const raw of list.slice(0, 12)) {
+        const name = clean(raw?.name, 80);
+        if (!name || result.some((doctor) => doctor.name.toLowerCase() === name.toLowerCase()))
+            continue;
+        const given = raw.items;
+        const items = [...new Set((Array.isArray(given) ? given : []).map((item) => clean(item, 80)).filter(Boolean))].slice(0, 40);
+        result.push({ name, items });
+        if (result.length >= 6)
+            break;
+    }
+    return result;
+}
+/** One doctor is kept as the requesting physician only; two or more also keep who asked for what. */
+function setRequests(visit, list) {
+    const doctors = cleanRequests(list);
+    visit.requestingPhysician = doctors.map((doctor) => doctor.name).join(", ");
+    if (doctors.length > 1)
+        visit.requestedBy = doctors;
+    else
+        delete visit.requestedBy;
+}
 function registerVisit(state, visit, input, now) {
     const name = clean(input.name, 80);
     if (!name)
@@ -1522,7 +1553,12 @@ function registerVisit(state, visit, input, now) {
     // The age comes from the birthday; without one, the age staff typed (if any).
     const typedAge = Math.round(Number(input.age));
     visit.age = birthDate ? ageOn(birthDate, state.day) : input.age !== null && input.age !== undefined && String(input.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
-    visit.requestingPhysician = clean(input.requestingPhysician, 80);
+    if (input.requestedBy !== undefined)
+        setRequests(visit, input.requestedBy);
+    else {
+        visit.requestingPhysician = clean(input.requestingPhysician, 80);
+        delete visit.requestedBy;
+    }
     // A regular arrival found to be priority lane at registration moves to the priority lane numbers (01 → PL-03).
     if (Boolean(input.priority) && !visit.priority && visitGroup(visit) === "R" && !isRegistered(visit)) {
         visit.laneFrom = visit.seq;
@@ -1760,6 +1796,8 @@ function logChanges(before, after, now, by) {
             const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
             if (edited.length && !justRegistered)
                 add("edited", { detail: edited.join(", ") });
+            if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null))
+                add("edited", { detail: "Who requested what" });
             if (!prev.messagedAt && visit.messagedAt)
                 add("messaged");
             for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]]) {
@@ -2197,8 +2235,12 @@ function run(state, action, now) {
                 const typedAge = Math.round(Number(action.age));
                 visit.age = birthDate ? ageOn(birthDate, state.day) : action.age !== null && action.age !== undefined && String(action.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
             }
-            if (action.requestingPhysician !== undefined)
+            if (action.requestedBy !== undefined)
+                setRequests(visit, action.requestedBy);
+            else if (action.requestingPhysician !== undefined) {
                 visit.requestingPhysician = clean(action.requestingPhysician, 80);
+                delete visit.requestedBy;
+            }
             return { ok: true };
         }
         case "markMessaged": {
@@ -2585,7 +2627,7 @@ function slipWidthOf(value) {
 const CONFIG_PIN_NEEDED = "Enter the configuration PIN to change System configuration.";
 const withoutVideoSound = (settings) => JSON.stringify({ ...settings, videoSound: undefined, videoVolume: undefined });
 function publicView(state) {
-    return { ...state, settings: { ...state.settings, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
+    return { ...state, settings: { ...state.settings, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, requestedBy: undefined, steps: visit.steps.map(withoutBilling) })) };
 }
 /** What the patient has to pay at the cashier, from the doctors' choices: e.g. ["Professional fee (Consultation 1)", "Clearance"]. */
 function payItems(state, visit) {
@@ -2707,7 +2749,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-14.11";
+const BOARD_VERSION = "2026-12-17.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4282,7 +4324,7 @@ function downloadQueueReport(xlsx, state, now) {
       <div class="panel-h"><div><h2>${esc(arrivalLabel(v))} · ${esc(v.name || "—")}</h2><p>${esc(histDate(day))}</p></div><button class="btn sm ghost" data-act="histClose">Close</button></div>
       <div class="panel-b" style="display:grid;gap:14px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;font-size:14px">${facts.map(([label, value]) => `<div><small style="color:var(--muted);font-weight:600">${esc(label)}</small><br>${esc(String(value))}</div>`).join("")}</div>
-        <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}${st.billing?.note ? `<div style="margin-top:4px;background:#fff7d6;border-left:4px solid #f5b301;border-radius:6px;padding:4px 8px;min-width:200px"><b>📝 Note to the Cashier</b>${st.doneAt ? ` <small style="color:var(--muted);white-space:nowrap">· sent ${esc(histTime(st.doneAt))}</small>` : ""}<div style="white-space:pre-wrap">${esc(st.billing.note)}</div></div>` : ""}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
+        <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}${requestNote(v, st)}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}${st.billing?.note ? `<div style="margin-top:4px;background:#fff7d6;border-left:4px solid #f5b301;border-radius:6px;padding:4px 8px;min-width:200px"><b>📝 Note to the Cashier</b>${st.doneAt ? ` <small style="color:var(--muted);white-space:nowrap">· sent ${esc(histTime(st.doneAt))}</small>` : ""}<div style="white-space:pre-wrap">${esc(st.billing.note)}</div></div>` : ""}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
         ${timelineHtml(v)}
       </div></section></div>`;
   }
@@ -4569,8 +4611,25 @@ function downloadQueueReport(xlsx, state, now) {
   const clinicStations = () => clinicStationsFor(deskTab);
   /** Birthday, age and requesting physician in one line for staff screens, e.g. "🎂 Mar 5, 1971 · 54 y · Requested by Dr. Santos". */
   /** Waiting lines: the details staff type into their own systems (birthday, age, requesting physician). */
-  const waitFacts = (v) => { const facts = [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", v.requestingPhysician ? `🩺 Requested by ${esc(v.requestingPhysician)}` : ""].filter(Boolean); return facts.length ? `<span class="facts">${facts.join(" · ")}</span>` : ""; };
-  const patientFacts = (v) => [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", v.requestingPhysician ? `Requested by ${esc(v.requestingPhysician)}` : ""].filter(Boolean).join(" · ");
+  // ---- 🩺 Who requested what: two or more requesting physicians, each with the services ("XR") or procedures ("XR:Chest PA") they asked for ----
+  const visitDoctors = (v) => (v.requestedBy?.length ? v.requestedBy : v.requestingPhysician ? [{ name: v.requestingPhysician, items: [] }] : []);
+  /** The doctors who asked for a service (code) or one of its procedures (proc); with one doctor, that doctor. */
+  function requestersOf(v, code, proc) {
+    const docs = visitDoctors(v);
+    if (docs.length < 2) return docs.map((d) => d.name);
+    return docs.filter((d) => d.items.some((it) => (proc !== undefined ? it === `${code}:${proc}` || it === code : it === code || it.startsWith(`${code}:`)))).map((d) => d.name);
+  }
+  /** "Requested by" at a station: the doctors who asked for it there, otherwise all of them. */
+  const doctorsText = (v, code) => { const here = code ? requestersOf(v, code) : []; return (here.length ? here : visitDoctors(v).map((d) => d.name)).join(", "); };
+  /** History: under a service, which doctor asked for it (or for each procedure), when there are two or more doctors. */
+  function requestNote(v, st) {
+    if (visitDoctors(v).length < 2) return "";
+    const procs = st.procedures ?? [];
+    const parts = procs.length ? procs.map((p) => { const who = requestersOf(v, st.station, p); return who.length ? `${esc(p)} · 🩺 ${esc(who.join(", "))}` : ""; }).filter(Boolean) : [requestersOf(v, st.station).length ? `🩺 ${esc(requestersOf(v, st.station).join(", "))}` : ""].filter(Boolean);
+    return parts.length ? `<br><small style="color:var(--muted)">${parts.join("<br>")}</small>` : "";
+  }
+  const waitFacts = (v, code) => { const facts = [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", doctorsText(v, code) ? `🩺 Requested by ${esc(doctorsText(v, code))}` : ""].filter(Boolean); return facts.length ? `<span class="facts">${facts.join(" · ")}</span>` : ""; };
+  const patientFacts = (v, code) => [v.birthDate ? `🎂 ${esc(formatBirthday(v.birthDate))}` : "", v.age !== null && v.age !== undefined ? `${v.age} y` : "", doctorsText(v, code) ? `Requested by ${esc(doctorsText(v, code))}` : ""].filter(Boolean).join(" · ");
   /** The tags that show a patient's group on staff screens: HMO (company), or Clinic 1–3 (pre-scheduled). */
   const groupTag = (v, withLoa = false) => (v.kind === "H" ? `<span class="tag hmo">HMO${v.hmo ? ` · ${esc(v.hmo)}` : ""}${withLoa && v.loa ? ` · LOA ${esc(v.loa)}` : ""}</span>` : clinicOf(v.kind) ? `<span class="tag clinic">${clinicOf(v.kind)}${PRESCHEDULED_KINDS.includes(v.kind) ? " · pre-scheduled" : ""}</span>` : "");
   /** A queue number box for the front desk: gold with PRIORITY for priority lane patients (Senior, PWD, pregnant). */
@@ -4585,7 +4644,8 @@ function downloadQueueReport(xlsx, state, now) {
   const form = { kind: "W", newPatient: false, arrival: null, name: "", mobile: "", notes: "", hmo: "", loa: "", priority: false, stations: [], prereg: false, appointment: "", bdayDay: "", bdayMonth: "", bdayYear: "", age: "", physician: "", seq: "", procedures: {} };
   /** Empties the registration form; the services list starts blank for every patient, HMO included. */
   function resetForm() {
-    Object.assign(form, { kind: tabKind(), newPatient: false, arrival: null, name: "", mobile: "", notes: "", hmo: "", loa: "", priority: false, stations: clinicStations(), prereg: isProcTab(), appointment: "", bdayDay: "", bdayMonth: "", bdayYear: "", age: "", physician: "", seq: "", procedures: {} });
+    Object.assign(form, { kind: tabKind(), newPatient: false, arrival: null, name: "", mobile: "", notes: "", hmo: "", loa: "", priority: false, stations: clinicStations(), prereg: isProcTab(), appointment: "", bdayDay: "", bdayMonth: "", bdayYear: "", age: "", docs: [{ name: "", items: [] }], seq: "", procedures: {} });
+    renderDocEditor($("#reg-docs"), regDocCtx());
     if ($("#reg-seq")) $("#reg-seq").value = "";
     ["#reg-name", "#reg-mobile", "#reg-notes", "#reg-hmo", "#reg-loa", "#reg-bday-day", "#reg-bday-month", "#reg-bday-year", "#reg-age", "#reg-physician"].forEach((sel) => { const input = $(sel); if (input) input.value = ""; });
     // The age can be typed again until a new birthday is chosen.
@@ -5052,11 +5112,11 @@ function downloadQueueReport(xlsx, state, now) {
                   <input type="number" id="reg-bday-year" inputmode="numeric" min="1900" max="${state.day.slice(0, 4)}" placeholder="Year" aria-label="Year of birth">
                   <label class="age-box">Age<input type="number" id="reg-age" inputmode="numeric" min="0" max="130" placeholder="—" aria-label="Age"></label>
                 </div><p class="yt-hint" id="reg-bday-hint"></p></div>
-                <label class="field">Requesting physician<em>Optional</em><input type="text" id="reg-physician" list="physician-list" maxlength="80" placeholder="e.g. Dr. Santos" autocomplete="off"><datalist id="physician-list">${[...new Set(state.visits.map((v) => v.requestingPhysician).filter(Boolean))].sort().map((name) => `<option value="${esc(name)}">`).join("")}</datalist></label>
                 <label class="field">Mobile number<em>Optional — for Telegram reminders (when linked to the clinic's bot) and the one-time queue message</em><input type="tel" id="reg-mobile" placeholder="09XX XXX XXXX" autocomplete="off"></label>
                 ${isHmoTab() ? `<label class="field">HMO company<input type="text" id="reg-hmo" list="hmo-list" placeholder="e.g. Maxicare" autocomplete="off"><datalist id="hmo-list">${HMO_COMPANIES.map((name) => `<option value="${esc(name)}">`).join("")}</datalist></label>
                 <label class="field">LOA / approval number<em>Optional</em><input type="text" id="reg-loa" autocomplete="off"></label>` : ""}
                 <div class="field" style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#514838">Services today, in order<ol class="steps" id="reg-steps"></ol><div class="chips" id="reg-chips"></div><div id="reg-procs"></div></div>
+                <div class="field" id="reg-docs-field">🩺 Requesting physician<em>Optional · two or more doctors? ＋ Add another, then tick what each one asked for</em><div class="docs" id="reg-docs"></div></div>
                 <div class="toggles" style="margin-top:0"><button type="button" class="tog" id="reg-new" data-act="togRegNew" aria-pressed="false"><span class="box">✓</span><span><b>New patient</b><small>First visit to THSC</small></span></button><button type="button" class="tog" id="reg-prio" data-act="togRegPrio" aria-pressed="false"><span class="box">✓</span><span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></button></div>
                 <label class="field">Notes for staff<input type="text" id="reg-notes" placeholder="Optional"></label>
                 <button class="btn" type="submit" id="reg-submit" style="min-height:44px;font-size:15px">Issue queue number</button>
@@ -5074,7 +5134,8 @@ function downloadQueueReport(xlsx, state, now) {
       </div>
       <div id="route-editor"></div><div id="details-editor"></div>`;
     $("#reg-name").value = form.name; $("#reg-mobile").value = form.mobile; $("#reg-notes").value = form.notes;
-    $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear; $("#reg-age").value = form.age; $("#reg-physician").value = form.physician;
+    $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear; $("#reg-age").value = form.age;
+    renderDocEditor($("#reg-docs"), regDocCtx());
     // Birthday: once day, month and year are all chosen, the age is worked out (and checked) from it.
     const syncBirthday = () => {
       const hint = $("#reg-bday-hint");
@@ -5087,8 +5148,6 @@ function downloadQueueReport(xlsx, state, now) {
     };
     [["#reg-bday-day", "bdayDay"], ["#reg-bday-month", "bdayMonth"], ["#reg-bday-year", "bdayYear"]].forEach(([sel, key]) => $(sel).addEventListener(sel === "#reg-bday-year" ? "input" : "change", (e) => { form[key] = e.target.value; syncBirthday(); }));
     $("#reg-age").addEventListener("input", (e) => { form.age = e.target.value; });
-    $("#reg-physician").addEventListener("input", (e) => { form.physician = e.target.value; });
-    attachDoctorPicker($("#reg-physician"));
     syncBirthday();
     if ($("#reg-hmo")) {
       $("#reg-hmo").value = form.hmo; $("#reg-loa").value = form.loa;
@@ -5105,7 +5164,7 @@ function downloadQueueReport(xlsx, state, now) {
         form.bdayYear = y; form.bdayMonth = String(Number(m)); form.bdayDay = String(Number(d));
         $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear;
       } else if (p.age !== null && p.age !== undefined && !formBirthDate()) { form.age = String(p.age); $("#reg-age").value = form.age; }
-      if (p.physician) { form.physician = p.physician; $("#reg-physician").value = p.physician; }
+      if (p.physician) { form.docs[0].name = p.physician; const input = $("#reg-physician"); if (input) input.value = p.physician; renderDocChips($("#reg-docs"), regDocCtx()); }
       if (p.hmo && $("#reg-hmo")) { form.hmo = p.hmo; $("#reg-hmo").value = p.hmo; }
       syncBirthday(); syncSubmit(); closeSuggestions();
       toast(`${p.name}: details from ${p.lastDay === state.day ? "today" : `the last visit (${formatBirthday(p.lastDay)})`} filled in. Check them with the patient.`);
@@ -5143,7 +5202,7 @@ function downloadQueueReport(xlsx, state, now) {
       registering = true;
       syncSubmit();
       const preRegister = isClinicTab() && form.prereg && !form.arrival;
-      const result = await dispatch({ type: "register", visitId: form.arrival || undefined, preRegister, visit: { kind: form.kind, name: form.name, mobile: form.mobile, notes: form.notes, hmo: form.hmo, loa: form.loa, priority: form.priority, newPatient: form.newPatient, stations: form.stations, appointment: preRegister ? form.appointment : "", seq: preRegister && String(form.seq ?? "").trim() ? Number(form.seq) : undefined, procedures: form.procedures, birthDate: formBirthDate(), age: form.age === "" ? null : Number(form.age), requestingPhysician: form.physician } });
+      const result = await dispatch({ type: "register", visitId: form.arrival || undefined, preRegister, visit: { kind: form.kind, name: form.name, mobile: form.mobile, notes: form.notes, hmo: form.hmo, loa: form.loa, priority: form.priority, newPatient: form.newPatient, stations: form.stations, appointment: preRegister ? form.appointment : "", seq: preRegister && String(form.seq ?? "").trim() ? Number(form.seq) : undefined, procedures: form.procedures, birthDate: formBirthDate(), age: form.age === "" ? null : Number(form.age), requestingPhysician: docsPayload(form.docs).map((d) => d.name).join(", "), requestedBy: docsPayload(form.docs) } });
       registering = false;
       if (view !== "desk") return;
       if (!result.ok) { syncSubmit(); return; }
@@ -5224,7 +5283,7 @@ function downloadQueueReport(xlsx, state, now) {
       return { ...row, action, label: arrivalLabel(preview.visits.find((v) => v.id === applied.result.visitId)) };
     });
   }
-  const bulkAction = (row, stations) => ({ type: "register", preRegister: true, visit: { kind: deskTab, name: row.name, mobile: row.mobile, notes: row.notes, hmo: "", loa: "", priority: false, newPatient: false, stations, appointment: row.appointment, birthDate: "", age: null, requestingPhysician: form.physician } });
+  const bulkAction = (row, stations) => ({ type: "register", preRegister: true, visit: { kind: deskTab, name: row.name, mobile: row.mobile, notes: row.notes, hmo: "", loa: "", priority: false, newPatient: false, stations, appointment: row.appointment, birthDate: "", age: null, requestingPhysician: docsPayload(form.docs).map((d) => d.name).join(", "), requestedBy: docsPayload(form.docs) } });
   function renderBulk() {
     const box = $("#bulk");
     if (!box || box.classList.contains("hidden")) return;
@@ -5233,7 +5292,7 @@ function downloadQueueReport(xlsx, state, now) {
     const stations = form.stations.length ? form.stations : clinicStations();
     $("#bulk-rows").innerHTML = plan.map((row) => `<li class="${row.skip ? "skip" : ""}"><span class="mono">${row.skip ? "—" : esc(row.label)}</span><span><b>${esc(row.name || row.line)}</b>${row.appointment ? ` · 🕘 ${esc(appointmentText(row.appointment))}` : ""}${row.mobile ? ` · 📱 ${esc(row.mobile)}${smsPhone(row.mobile) ? "" : " <em>(check this cellphone number)</em>"}` : ""}${row.notes ? ` · ${esc(row.notes)}` : ""}${row.skip ? ` <em>(${esc(row.skip)})</em>` : ""}</span></li>`).join("");
     $("#bulk-summary").textContent = plan.length
-      ? `${ready.length} of ${plan.length} will be pre-registered${stations.length ? ` · services for everyone: ${stations.map((code) => stationName(state, code)).join(" → ")} (change them in Step 2 below)` : ""}${form.physician ? ` · requested by ${form.physician}` : ""}`
+      ? `${ready.length} of ${plan.length} will be pre-registered${stations.length ? ` · services for everyone: ${stations.map((code) => stationName(state, code)).join(" → ")} (change them in Step 2 below)` : ""}${docsPayload(form.docs).length ? ` · requested by ${docsPayload(form.docs).map((d) => d.name).join(", ")}` : ""}`
       : "Paste or type the list above. The queue numbers show here before anything is saved.";
     const save = $("#bulk-save");
     save.disabled = bulkSaving || !ready.length;
@@ -5267,6 +5326,25 @@ function downloadQueueReport(xlsx, state, now) {
     updateDesk();
   }
   function syncSubmit() { const btn = $("#reg-submit"); if (btn) btn.disabled = registering || !form.name.trim() || !form.stations.length; }
+  /** 🩺 The registration form's requesting physicians: the services chosen above are what they can have asked for. */
+  function regDocCtx() {
+    return {
+      docs: () => form.docs,
+      items: () => requestItems([...new Set(form.stations)].map((code) => ({ code, procedures: form.procedures?.[code] }))),
+      addProc: !(isClinicTab() && clinicStations().length > 0),
+      firstId: "reg-physician",
+      stations: () => state.settings.stations.filter((st) => st.active && !NOT_REQUESTED.includes(st.service)),
+      // ＋ Add procedure: the service joins the route (before the Cashier), and the procedure is tagged for it.
+      onAddProc: (code, text) => {
+        if (!form.stations.includes(code)) {
+          const cashier = form.stations.findIndex((c) => state.settings.stations.find((st) => st.code === c)?.service === "cashier");
+          if (cashier >= 0) form.stations.splice(cashier, 0, code); else form.stations.push(code);
+        }
+        if (text) { form.procedures ??= {}; const list = form.procedures[code] ?? []; if (!list.some((p) => p.toLowerCase() === text.toLowerCase())) form.procedures[code] = [...list, text]; }
+        updateDesk();
+      },
+    };
+  }
   /** Step 2: for each chosen station with a procedure list (e.g. X-ray), its procedures to tag; the station sees them. */
   function renderProcChoices() {
     const box = $("#reg-procs");
@@ -5480,6 +5558,7 @@ function downloadQueueReport(xlsx, state, now) {
     $("#reg-steps").innerHTML = form.stations.map((code, i) => `<li><span class="n">${i + 1}.</span><b class="mono">${esc(ticketLabel({ seq: previewSeq, kind: form.kind, prefix: previewPrefix }, code))}</b><span class="name">${esc(stationName(state, code))}</span>${fixedClinic ? "" : `<button type="button" aria-label="Remove" data-act="unstep" data-index="${i}">✕</button>`}</li>`).join("");
     $("#reg-chips").innerHTML = fixedClinic ? `<p class="clinic-only">The ${esc(clinicOf(deskTab))} patient goes to ${esc(stationName(state, clinicStations()[0]))}. The doctor sends them on to other services (laboratory, 2D echo, cashier …) after the consultation; the route can also be changed with ✎ Edit in Today's patients.</p>` : stations.map((s) => `<button type="button" data-act="step" data-code="${esc(s.code)}"${form.stations.includes(s.code) ? ` class="chosen" aria-pressed="true" title="Already chosen — ✕ in the list above removes it"` : vitalsFirst(s) ? ` title="Vital signs first (Nursing station)"` : ""}>${form.stations.includes(s.code) ? "✓" : "＋"} <b class="mono">${esc(s.code)}</b> <span>${esc(s.name)}</span>${vitalsFirst(s) ? ` <span class="vit-mark">🩺</span>` : ""}</button>`).join("");
     renderProcChoices();
+    renderDocChips($("#reg-docs"), regDocCtx());
     syncSubmit();
 
     const visit = issued && state.visits.find((v) => v.id === issued);
@@ -6492,6 +6571,116 @@ function downloadQueueReport(xlsx, state, now) {
   // ---- ✎ Edit details: fix a name, birthday or requesting physician typed wrong at registration ----
   // The queue number, the line and the route stay as they are; every screen shows the new details.
   let detailsEditId = null;
+  // ---- 🩺 Two or more requesting physicians: a row per doctor, with the services or procedures each one asked for ticked ----
+  // ctx: docs() the [{ name, items }] being edited · items() the services/procedures to tick ([{ key, label }]) ·
+  // addProc: offers ＋ Add procedure (adds a service or procedure to the visit and ticks it for that doctor) · firstId: the first input's id.
+  const NOT_REQUESTED = ["consultation", "cashier", "hmo", "other"];
+  /** The services and procedures a doctor can have asked for: each procedure of a station, or the station itself when it has none. */
+  function requestItems(stepList) {
+    const seen = new Set();
+    const items = [];
+    for (const { code, procedures } of stepList) {
+      const st = state.settings.stations.find((x) => x.code === code);
+      if (!st || NOT_REQUESTED.includes(st.service)) continue;
+      const list = procedures?.length ? procedures.map((p) => ({ key: `${code}:${p}`, label: `${procIcon(code)} ${p}` })) : [{ key: code, label: `${procIcon(code)} ${st.name}` }];
+      for (const item of list) if (!seen.has(item.key)) { seen.add(item.key); items.push(item); }
+    }
+    return items;
+  }
+  /** A tick kept when the services change: "XR" becomes its procedures once some are chosen, and the other way round. */
+  function keepTicks(docs, items) {
+    const keys = items.map((it) => it.key);
+    for (const d of docs) {
+      const next = [];
+      for (const k of d.items) {
+        if (keys.includes(k)) next.push(k);
+        else if (!k.includes(":")) next.push(...keys.filter((x) => x.startsWith(`${k}:`)));
+        else if (keys.includes(k.split(":")[0])) next.push(k.split(":")[0]);
+      }
+      d.items = [...new Set(next)];
+    }
+  }
+  function renderDocEditor(root, ctx) {
+    if (!root) return;
+    const docs = ctx.docs();
+    if (!docs.length) docs.push({ name: "", items: [] });
+    root.innerHTML = docs.map((d, i) => `<div class="doc-row" data-doc-row="${i}">
+        <div class="doc-top">${docs.length > 1 ? `<span class="doc-n">${i + 1}</span>` : ""}<input type="text" class="doc-name"${i === 0 && ctx.firstId ? ` id="${ctx.firstId}"` : ""} maxlength="80" placeholder="${i ? "Another doctor, e.g. Dr. Reyes" : "e.g. Dr. Santos"}" autocomplete="off" value="${esc(d.name)}" aria-label="Requesting physician ${i + 1}">${docs.length > 1 ? `<button type="button" class="btn sm ghost doc-del" data-doc-del="${i}" title="Remove this doctor" aria-label="Remove this doctor">✕</button>` : ""}</div>
+        <div class="doc-items" data-doc-items="${i}"></div>
+        ${ctx.addProc ? `<div class="doc-add hidden" data-doc-add="${i}"><select data-doc-st aria-label="Service">${ctx.stations().map((st) => `<option value="${esc(st.code)}">${procIcon(st.code)} ${esc(st.name)}</option>`).join("")}</select><input type="text" data-doc-proc list="doc-procs-${i}" maxlength="60" placeholder="Procedure, e.g. Chest PA (optional)" autocomplete="off" aria-label="Procedure"><datalist id="doc-procs-${i}"></datalist><button type="button" class="btn sm" data-doc-addgo="${i}">＋ Add</button><button type="button" class="btn sm ghost" data-doc-addcancel="${i}">Cancel</button></div>` : ""}
+      </div>`).join("") + `<div class="doc-foot">${docs.length < 6 ? `<button type="button" class="btn sm outline" data-doc-more>＋ Add another requesting physician</button>` : ""}<span class="doc-warn" data-doc-warn></span></div>`;
+    root.querySelectorAll(".doc-name").forEach((input, i) => {
+      input.addEventListener("input", () => { if (ctx.docs()[i]) ctx.docs()[i].name = input.value; renderDocChips(root, ctx); });
+      attachDoctorPicker(input);
+    });
+    const fillProcs = (box) => { const code = box.querySelector("[data-doc-st]").value; box.querySelector("datalist").innerHTML = procListOf(code).map((p) => `<option value="${esc(p)}">`).join(""); };
+    root.querySelectorAll("[data-doc-add]").forEach((box) => box.querySelector("[data-doc-st]").addEventListener("change", () => fillProcs(box)));
+    if (!root.dataset.docBound) {
+      root.dataset.docBound = "1";
+      root.addEventListener("click", (event) => {
+        const el = event.target.closest("button");
+        if (!el || !root.contains(el)) return;
+        const c = root.docCtx;
+        const list = c.docs();
+        if (el.dataset.docTick !== undefined) {
+          const d = list[Number(el.dataset.docTick)];
+          const key = el.dataset.key;
+          if (d.items.includes(key)) d.items = d.items.filter((k) => k !== key);
+          else { for (const other of list) other.items = other.items.filter((k) => k !== key); d.items.push(key); }
+          renderDocChips(root, c);
+        } else if (el.dataset.docDel !== undefined) {
+          list.splice(Number(el.dataset.docDel), 1);
+          if (list.length === 1) list[0].items = [];
+          renderDocEditor(root, c);
+        } else if (el.dataset.docMore !== undefined) {
+          // The first doctor starts with everything; tick the second doctor's services to move them.
+          if (list.length === 1) list[0].items = c.items().map((it) => it.key);
+          list.push({ name: "", items: [] });
+          renderDocEditor(root, c);
+          root.querySelectorAll(".doc-name")[list.length - 1]?.focus();
+        } else if (el.dataset.docAddopen !== undefined) {
+          const box = root.querySelector(`[data-doc-add="${el.dataset.docAddopen}"]`);
+          box.classList.remove("hidden"); fillProcs(box); box.querySelector("[data-doc-proc]").focus();
+        } else if (el.dataset.docAddcancel !== undefined) {
+          root.querySelector(`[data-doc-add="${el.dataset.docAddcancel}"]`).classList.add("hidden");
+        } else if (el.dataset.docAddgo !== undefined) {
+          const i = Number(el.dataset.docAddgo);
+          const box = root.querySelector(`[data-doc-add="${i}"]`);
+          const code = box.querySelector("[data-doc-st]").value;
+          const text = box.querySelector("[data-doc-proc]").value.trim().slice(0, 60);
+          const key = text ? `${code}:${text}` : code;
+          if (list.length > 1) { for (const other of list) other.items = other.items.filter((k) => k !== key); list[i].items.push(key); }
+          box.classList.add("hidden"); box.querySelector("[data-doc-proc]").value = "";
+          c.onAddProc(code, text);
+          toast(`${text || stationName(state, code)} added${list.length > 1 && list[i].name.trim() ? ` for ${list[i].name.trim()}` : ""}.`);
+        }
+      });
+    }
+    root.docCtx = ctx;
+    renderDocChips(root, ctx);
+  }
+  function renderDocChips(root, ctx) {
+    if (!root) return;
+    const docs = ctx.docs();
+    const items = ctx.items();
+    keepTicks(docs, items);
+    const many = docs.length > 1;
+    root.querySelectorAll("[data-doc-items]").forEach((box) => {
+      const i = Number(box.dataset.docItems);
+      const d = docs[i];
+      if (!d) return;
+      const add = ctx.addProc ? `<button type="button" class="proc-chip add" data-doc-addopen="${i}">＋ Add procedure</button>` : "";
+      if (!many) { box.innerHTML = items.length || add ? `${items.length ? `<small class="doc-all">Asked for all the services${d.name.trim() ? "" : " (when a doctor is typed)"}: ${items.map((it) => esc(it.label)).join(", ")}</small>` : ""}${add}` : ""; return; }
+      if (!items.length && !add) { box.innerHTML = ""; return; }
+      box.innerHTML = `<small class="doc-all">Tick what ${d.name.trim() ? esc(d.name.trim()) : "this doctor"} asked for:</small>${items.length ? items.map((it) => { const on = d.items.includes(it.key); const other = !on && docs.find((x) => x !== d && x.items.includes(it.key)); return `<button type="button" class="proc-chip${on ? " on" : ""}" data-doc-tick="${i}" data-key="${esc(it.key)}"${other ? ` title="Ticked for ${esc(other.name || "another doctor")}: tap to move it here"` : ""}>${on ? "✓ " : ""}${esc(it.label)}${other ? ` <span class="doc-other">· ${esc(other.name.trim() || `doctor ${docs.indexOf(other) + 1}`)}</span>` : ""}</button>`; }).join("") : `<small class="doc-all">Choose the services first.</small>`}${add}`;
+    });
+    const warn = root.querySelector("[data-doc-warn]");
+    const left = many ? items.filter((it) => !docs.some((d) => d.items.includes(it.key))) : [];
+    if (warn) warn.textContent = left.length ? `⚠ No doctor ticked: ${left.map((it) => it.label.replace(/^\S+\s/, "")).join(", ")}` : "";
+  }
+  /** What is sent to the server: the doctors typed, in order, with their ticks (only kept for two or more). */
+  const docsPayload = (docs) => docs.map((d) => ({ name: d.name.trim(), items: d.items })).filter((d) => d.name);
+
   function openDetailsEditor(id) {
     const box = $("#details-editor");
     const v = state.visits.find((x) => x.id === id && !x.cancelled);
@@ -6499,8 +6688,8 @@ function downloadQueueReport(xlsx, state, now) {
     detailsEditId = id;
     const [by, bm, bd] = (v.birthDate || "").split("-").map(Number);
     const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const physicians = [...new Set(state.visits.map((x) => x.requestingPhysician).filter(Boolean))].sort();
-    box.innerHTML = `<div class="modal-bg" data-act="closeDetailsBg"><section class="panel modal" style="width:min(520px,100%)" role="dialog" aria-label="Edit patient details">
+    const detDocs = visitDoctors(v).map((d) => ({ name: d.name, items: [...d.items] }));
+    box.innerHTML = `<div class="modal-bg" data-act="closeDetailsBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="Edit patient details">
       <div class="panel-h"><div><h2>✎ Edit details · <span class="mono">${esc(currentLabel(v))}</span></h2><p>Fix a name, birthday or physician typed wrong. The queue number and the patient's place in line stay the same.</p></div></div>
       <form class="panel-b" id="details-form" style="display:grid;gap:12px">
         <label class="field">Patient name<input type="text" id="det-name" maxlength="80" value="${esc(v.name)}" autocomplete="off" required></label>
@@ -6510,7 +6699,7 @@ function downloadQueueReport(xlsx, state, now) {
           <input type="number" id="det-bday-year" inputmode="numeric" min="1900" max="${state.day.slice(0, 4)}" placeholder="Year" aria-label="Year of birth" value="${by || ""}">
           <label class="age-box">Age<input type="number" id="det-age" inputmode="numeric" min="0" max="130" placeholder="—" aria-label="Age" value="${v.age ?? ""}"${v.birthDate ? " readonly" : ""}></label>
         </div></div>
-        <label class="field">Requesting physician<em>Optional</em><input type="text" id="det-physician" list="det-physician-list" maxlength="80" value="${esc(v.requestingPhysician || "")}" placeholder="e.g. Dr. Santos" autocomplete="off"><datalist id="det-physician-list">${physicians.map((d) => `<option value="${esc(d)}">`).join("")}</datalist></label>
+        <div class="field">🩺 Requesting physician<em>Optional · two or more doctors? ＋ Add another, then tick what each one asked for</em><div class="docs" id="det-docs"></div></div>
         <p class="yt-hint err" id="det-error" role="alert"></p>
         <div class="set-foot"><button type="button" class="btn ghost" data-act="closeDetails">Cancel</button><button class="btn" type="submit">💾 Save details</button></div>
       </form></section></div>`;
@@ -6521,7 +6710,7 @@ function downloadQueueReport(xlsx, state, now) {
     // With a full birthday the age is worked out from it; without one, staff can type the age.
     const showAge = () => { const b = birth(); const age = $("#det-age"); age.readOnly = Boolean(b); if (b) age.value = b <= state.day ? ageOn(b, state.day) : ""; };
     ["#det-bday-day", "#det-bday-month", "#det-bday-year"].forEach((sel) => $(sel).addEventListener("input", showAge));
-    attachDoctorPicker($("#det-physician"));
+    renderDocEditor($("#det-docs"), { docs: () => detDocs, items: () => requestItems(v.steps.map((st) => ({ code: st.station, procedures: st.procedures }))), addProc: false, firstId: "det-physician", stations: () => [], onAddProc: () => {} });
     $("#det-name").focus();
     $("#details-form").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -6531,7 +6720,7 @@ function downloadQueueReport(xlsx, state, now) {
       const partly = [$("#det-bday-day").value, $("#det-bday-month").value, $("#det-bday-year").value.trim()].filter(Boolean).length;
       if (partly && !birth()) { error.textContent = "Choose the day, month and year of the birthday, or clear all three."; return; }
       const ageText = $("#det-age").value.trim();
-      const r = await dispatch({ type: "updateVisit", visitId: id, name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: $("#det-physician").value.trim() }, `Details of ${currentLabel(v)} saved.`);
+      const r = await dispatch({ type: "updateVisit", visitId: id, name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: docsPayload(detDocs).map((d) => d.name).join(", "), requestedBy: docsPayload(detDocs) }, `Details of ${currentLabel(v)} saved.`);
       if (!r.ok) { error.textContent = r.error; return; }
       closeDetailsEditor();
     });
@@ -6944,7 +7133,11 @@ function downloadQueueReport(xlsx, state, now) {
   /** The procedures tagged for a patient at a station, as tags. */
   const procTags = (v, code, big = false) => {
     const step = v.steps.find((st) => st.station === code && st.status !== "done") ?? v.steps.find((st) => st.station === code);
-    return (step?.procedures ?? []).map((p) => ` <span class="tag proc${big ? " big" : ""}">${procIcon(code)} ${esc(p)}</span>`).join("");
+    // The doctor on each procedure only when different doctors asked for this station's procedures ("Requested by" covers the rest).
+    const procs = step?.procedures ?? [];
+    const whoOf = (p) => (visitDoctors(v).length > 1 ? requestersOf(v, code, p) : []);
+    const mixed = new Set(procs.map((p) => whoOf(p).join(", "))).size > 1;
+    return procs.map((p) => { const who = mixed ? whoOf(p) : []; return ` <span class="tag proc${big ? " big" : ""}">${procIcon(code)} ${esc(p)}${who.length ? ` · 🩺 ${esc(who.join(", "))}` : ""}</span>`; }).join("");
   };
 
   // ---------- 🪪 Laminated cards: the Concierge counters call the cards, then give Regular or Priority lane numbers ----------
@@ -7090,7 +7283,7 @@ function downloadQueueReport(xlsx, state, now) {
               const upcoming = v.steps[v.steps.indexOf(step) + 1];
               return `<div><p class="num mono">${esc(ticketLabel(v, code))}</p>${prioLane(v, 14)}
                 <p class="who">${esc(v.name)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}</p>${procTags(v, code, true) ? `<p style="margin:6px 0 0">${procTags(v, code, true)}</p>` : ""}
-                ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
+                ${patientFacts(v, code) ? `<p class="meta">${patientFacts(v, code)}</p>` : ""}
                 <p class="meta">${esc(nameOf(code))} · called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button><button class="btn gold" data-act="complete" data-id="${v.id}">✓ ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button></div>
                 ${sendMenu(v, others(code))}</div>`;
@@ -7101,7 +7294,7 @@ function downloadQueueReport(xlsx, state, now) {
         </div>
         <div class="col">
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(name)} · ${n}</h2><p>One line for ${members.map((st) => esc(st.name)).join(", ")}: priority lane first, then in the order they joined.</p></div></div>
-            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${n ? `<ol class="wlist">${waiting.map(({ v, code }, i) => `<li data-id="${v.id}"><span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)} ${testTag(code)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, code)}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v, code)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span><button class="btn sm ghost" data-act="markServed" data-station="${esc(code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel(codes, members.map((st) => st.name).join(", "))}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map(({ v, code }) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, code))}</b><span>${esc(v.name)} ${testTag(code)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}
@@ -7188,7 +7381,7 @@ function downloadQueueReport(xlsx, state, now) {
               const upcoming = v.steps[v.steps.indexOf(step) + 1];
               return `<div><p class="num mono">${esc(ticketLabel(v, station.code))}</p>${prioLane(v, 14)}
                 <p class="who">${esc(v.name)}${chatTag(v)}${groupTag(v, true) ? ` ${groupTag(v, true).replace('<span class="tag ', '<span style="vertical-align:middle" class="tag ')}` : ""}${v.newPatient ? ` <span class="tag new" style="vertical-align:middle">New patient</span>` : ""}</p>${procTags(v, station.code, true) ? `<p style="margin:6px 0 0">${procTags(v, station.code, true)}</p>` : ""}
-                ${patientFacts(v) ? `<p class="meta">${patientFacts(v)}</p>` : ""}
+                ${patientFacts(v, station.code) ? `<p class="meta">${patientFacts(v, station.code)}</p>` : ""}
                 <p class="meta">Called ${step.calledAt ? formatTime(step.calledAt) : ""} · ${formatWait(minutesSince(step.calledAt, now))} ago${step.calls > 1 ? ` · called ${step.calls}×` : ""}${v.notes ? ` · ${esc(v.notes)}` : ""}</p>
                 ${station.service === "cashier" ? payCheckBlock(v) : ""}
                 <div class="btns"><button class="btn cream" data-act="recall" data-id="${v.id}">📢 Call again</button><button class="btn bare" data-act="miss" data-id="${v.id}">Did not respond</button><button class="btn bare" data-act="uncall" data-id="${v.id}" title="Called by mistake? Put the patient back in the waiting line, in their old place (not called)">↩ Back to waiting</button>${consult || charges.length ? "" : `<button class="btn gold${station.service === "cashier" && payLeft(v).length ? " locked" : ""}" data-act="complete" data-id="${v.id}"${station.service === "cashier" && payLeft(v).length ? ` title="Tick every charge first, once charged"` : ""}>${station.service === "cashier" && payLeft(v).length ? "🔒" : "✓"} ${upcoming ? `Complete · next ${esc(upcoming.station)}` : "Complete visit"}</button>`}</div>
@@ -7204,7 +7397,7 @@ function downloadQueueReport(xlsx, state, now) {
         <div class="col">
           ${timedPanel(station)}
           <section class="panel"><div class="panel-h"><div><h2>Waiting for ${esc(station.name)}</h2><p>Priority lane patients are called first, then in arrival order.${reorder ? " Drag ⠿ to change who is called next." : ""}</p></div></div>
-            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" ? payDue(v).filter((c) => !c.note).map((c) => ` <span class="tag pay">💳 ${esc(c.label)}</span>`).join("") : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
+            <div class="panel-b">${consult && waiting.length > 1 ? togetherBar(station, false) : ""}${waiting.length ? `<ol class="wlist"${reorder ? ` data-drag-list="line" data-station="${esc(station.code)}"` : ""}>${waiting.map((v, i) => `<li data-id="${v.id}">${reorder && waiting.length > 1 ? `<button type="button" class="drag-handle" data-id="${v.id}" title="Drag up or down (or use the ↑ ↓ keys)" aria-label="Move ${esc(ticketLabel(v, station.code))}, place ${i + 1} of ${waiting.length}. Use the up and down arrow keys.">⠿</button>` : ""}${consult && waiting.length > 1 ? togetherBox(station, v) : ""}<span class="pos">${i + 1}</span><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span><b class="pname">${esc(v.name)}</b>${timedTag(v)}${chatTag(v)}${groupTag(v) ? ` ${groupTag(v)}` : ""}${procTags(v, station.code)}${station.service === "cashier" ? payDue(v).filter((c) => !c.note).map((c) => ` <span class="tag pay">💳 ${esc(c.label)}</span>`).join("") : ""}${station.service === "cashier" && payNotes(state, v).length ? ` <span class="tag prio" title="${esc(payNotes(state, v).map((n) => `${n.station}: ${n.note}`).join(" | "))}">📝 Doctor's note</span>` : ""}${v.newPatient ? ` <span class="tag new">New</span>` : ""}</span>${waitFacts(v, station.code)}</div><span class="t">${formatWait(minutesSince(currentStep(v)?.queuedAt ?? null, now))}</span>${vitalsCell(v)}<button class="btn sm ghost" data-act="markServed" data-station="${esc(station.code)}" data-id="${v.id}" title="Already served (e.g. seen without being called): move to Served here today">✓ Served</button><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call</button></li>`).join("")}</ol>` : `<p class="empty">The line is empty.</p>`}</div>
           </section>
           ${upcomingPanel([station.code], station.name)}
           ${missed.length ? `<section class="panel"><div class="panel-h"><div><h2>Missed calls</h2><p>Patients who did not respond. Call again or return them to the line.</p></div></div><div class="panel-b"><ul class="wlist">${missed.map((v) => `<li class="missed"><div class="who"><b class="mono${v.priority ? " prio" : ""}">${esc(ticketLabel(v, station.code))}</b><span>${esc(v.name)}</span></div><button class="btn sm outline" data-act="callOne" data-station="${esc(station.code)}" data-id="${v.id}">Call again</button><button class="btn sm ghost" data-act="requeue" data-id="${v.id}">Back to line</button></li>`).join("")}</ul></div></section>` : ""}

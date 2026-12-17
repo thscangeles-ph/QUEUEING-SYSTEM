@@ -1,4 +1,4 @@
-import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, CardBox, NumberGroup, PatientKind, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitEvent, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
+import type { ActionResult, AnnounceLanguage, Announcement, Billing, Card, CardBox, NumberGroup, PatientKind, PhysicianRequest, TaggedGroup, QueueAction, QueueState, Settings, SmsSettings, Station, Step, TimedReturn, Visit, VisitEvent, VisitInput, TvScreen, WaitMinutes, PatientWifi, TvLayout } from "./types";
 import { accessKeys } from "./access";
 import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
@@ -448,6 +448,29 @@ function newVisit(state: QueueState, kind: PatientKind, priority: boolean, newPa
   return visit;
 }
 
+/** 🩺 Requesting physicians: up to 6 doctors (no repeats), each with up to 40 services or procedures they asked for. */
+export function cleanRequests(list: unknown): PhysicianRequest[] {
+  if (!Array.isArray(list)) return [];
+  const result: PhysicianRequest[] = [];
+  for (const raw of list.slice(0, 12)) {
+    const name = clean((raw as { name?: unknown } | null)?.name, 80);
+    if (!name || result.some((doctor) => doctor.name.toLowerCase() === name.toLowerCase())) continue;
+    const given = (raw as { items?: unknown }).items;
+    const items = [...new Set((Array.isArray(given) ? given : []).map((item) => clean(item, 80)).filter(Boolean))].slice(0, 40);
+    result.push({ name, items });
+    if (result.length >= 6) break;
+  }
+  return result;
+}
+
+/** One doctor is kept as the requesting physician only; two or more also keep who asked for what. */
+function setRequests(visit: Visit, list: unknown) {
+  const doctors = cleanRequests(list);
+  visit.requestingPhysician = doctors.map((doctor) => doctor.name).join(", ");
+  if (doctors.length > 1) visit.requestedBy = doctors;
+  else delete visit.requestedBy;
+}
+
 /** Fills in the patient's details and services, turning an arrival number (01-W) into a ticket (01-C1-W). */
 function registerVisit(state: QueueState, visit: Visit, input: VisitInput, now: number): string | null {
   const name = clean(input.name, 80);
@@ -467,7 +490,11 @@ function registerVisit(state: QueueState, visit: Visit, input: VisitInput, now: 
   // The age comes from the birthday; without one, the age staff typed (if any).
   const typedAge = Math.round(Number(input.age));
   visit.age = birthDate ? ageOn(birthDate, state.day) : input.age !== null && input.age !== undefined && String(input.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
-  visit.requestingPhysician = clean(input.requestingPhysician, 80);
+  if (input.requestedBy !== undefined) setRequests(visit, input.requestedBy);
+  else {
+    visit.requestingPhysician = clean(input.requestingPhysician, 80);
+    delete visit.requestedBy;
+  }
   // A regular arrival found to be priority lane at registration moves to the priority lane numbers (01 → PL-03).
   if (Boolean(input.priority) && !visit.priority && visitGroup(visit) === "R" && !isRegistered(visit)) {
     visit.laneFrom = visit.seq;
@@ -741,6 +768,8 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
       if (prev.priority !== visit.priority) add("priority", { detail: visit.priority ? "on" : "off" });
       const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
       if (edited.length && !justRegistered) add("edited", { detail: edited.join(", ") });
+      // Only the ticks of who asked for what changed (the doctors' names did not).
+      if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null)) add("edited", { detail: "Who requested what" });
       if (!prev.messagedAt && visit.messagedAt) add("messaged");
       for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]] as const) {
         if (visit[key] && visit[key] !== prev[key]) add("telegram", { detail: kind });
@@ -1118,7 +1147,11 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
         const typedAge = Math.round(Number(action.age));
         visit.age = birthDate ? ageOn(birthDate, state.day) : action.age !== null && action.age !== undefined && String(action.age) !== "" && Number.isFinite(typedAge) && typedAge >= 0 && typedAge <= 130 ? typedAge : null;
       }
-      if (action.requestingPhysician !== undefined) visit.requestingPhysician = clean(action.requestingPhysician, 80);
+      if (action.requestedBy !== undefined) setRequests(visit, action.requestedBy);
+      else if (action.requestingPhysician !== undefined) {
+        visit.requestingPhysician = clean(action.requestingPhysician, 80);
+        delete visit.requestedBy;
+      }
       return { ok: true };
     }
     case "markMessaged": {
@@ -1451,5 +1484,5 @@ export function publicView(state: QueueState): QueueState {
   // Only the Telegram bot's name, for the Telegram poster's QR code.
   const sms = view.settings.sms;
   const telegram = sms?.enabled && sms.telegramBot ? { enabled: true, telegramBot: sms.telegramBot } : undefined;
-  return { ...view, settings: { ...view.settings, sms: telegram as SmsSettings | undefined, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, steps: visit.steps.map(withoutBilling) })) };
+  return { ...view, settings: { ...view.settings, sms: telegram as SmsSettings | undefined, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, requestedBy: undefined, steps: visit.steps.map(withoutBilling) })) };
 }
