@@ -2757,7 +2757,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-20.1";
+const BOARD_VERSION = "2026-12-20.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3576,6 +3576,17 @@ function downloadQueueReport(xlsx, state, now) {
   const CARD_SIZES = [["thsc", "THSC card", 2.75, 3.5], ["id", "ID card size", 2.125, 3.375], ["3x4", "3 × 4 in", 3, 4], ["4x6", "4 × 6 in", 4, 6]];
   /** Papers in inches. */
   const CARD_PAPERS = [["a4", "A4", 8.27, 11.69], ["letter", "Letter", 8.5, 11], ["long", "Long bond (8.5 × 13 in)", 8.5, 13]];
+  /** Fonts that come with Windows: [key, name, CSS fonts, weight]. */
+  const CARD_FONTS = [
+    ["arialblack", "Arial Black (like the cards now)", '"Arial Black","Segoe UI Black",Arial,sans-serif', 900],
+    ["impact", "Impact (tall and narrow)", 'Impact,Haettenschweiler,"Arial Narrow",sans-serif', 400],
+    ["arial", "Arial Bold", 'Arial,"Liberation Sans",Inter,sans-serif', 700],
+    ["calibri", "Calibri Bold", 'Calibri,Carlito,Arial,sans-serif', 700],
+    ["verdana", "Verdana Bold (wide)", 'Verdana,"DejaVu Sans",sans-serif', 700],
+    ["georgia", "Georgia Bold (serif)", 'Georgia,"DejaVu Serif",serif', 700],
+    ["times", "Times New Roman Bold", '"Times New Roman","Liberation Serif",serif', 700],
+  ];
+  const cardFont = (key, fallback) => CARD_FONTS.find((f) => f[0] === key) ?? CARD_FONTS.find((f) => f[0] === fallback);
   const CARD_BACK = "Wait for this number on the TV, then go to the counter it shows. Please return the card.\n\nHintayin ang numerong ito sa TV. Pakibalik ang card.";
   let cardPrint = null;
   /** The clinic's name on two lines, as on the cards: THE HEART SPECIALISTS / CLINIC AND DIAGNOSTIC CENTER. */
@@ -3590,7 +3601,7 @@ function downloadQueueReport(xlsx, state, now) {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(CARDPRINT_KEY) || "{}") || {}; } catch { saved = {}; }
     const [line1, line2] = cardNameLines();
-    const o = { design: "classic", size: "thsc", cw: 2.75, ch: 3.5, unit: "in", paper: "a4", cut: true, logo: true, name: true, heart: true, pad: true, back: false, backText: CARD_BACK, line1, line2, numScale: 100, colors: {}, ...saved };
+    const o = { design: "classic", size: "thsc", cw: 2.75, ch: 3.5, unit: "in", paper: "a4", cut: true, logo: true, name: true, heart: true, pad: true, back: false, backText: CARD_BACK, line1, line2, numScale: 100, numFont: "arialblack", textFont: "arial", labelScale: 100, nameScale: 100, colors: {}, ...saved };
     o.box = box;
     o.label = saved.labels?.[box] ?? cardCounterWord(box);
     o.numbers = "";
@@ -3629,44 +3640,46 @@ function downloadQueueReport(xlsx, state, now) {
     return { ...g, w, h, gap, paper: p };
   }
   /** The CSS of the cards (sizes follow the card's width, so every size looks the same). */
-  const CARD_CSS = `.qc{position:relative;overflow:hidden;box-sizing:border-box;width:var(--w);height:var(--h);background:var(--bg);color:var(--num);font-family:"Arial Black","Segoe UI Black",Inter,Arial,sans-serif;--u:calc(var(--w) / 100);display:flex;flex-direction:column;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  const CARD_CSS = `.qc{position:relative;overflow:hidden;box-sizing:border-box;width:var(--w);height:var(--h);background:var(--bg);color:var(--num);font-family:var(--tf);font-synthesis:none;--u:calc(var(--w) / 100);display:flex;flex-direction:column;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .qc *{box-sizing:border-box}.qc img{display:block}
 .qc-heart{position:absolute;left:50%;top:55%;width:100%;transform:translate(-50%,-50%);opacity:.16}
 .qc-top{position:relative;display:flex;align-items:center;justify-content:center;gap:calc(var(--u) * 2.5);width:100%;padding:calc(var(--u) * 6) calc(var(--u) * 5) 0}
 .qc-logo{height:calc(var(--u) * 13);width:auto}
 .qc-name{display:flex;flex-direction:column;line-height:1.05;text-align:left;min-width:0}
-.qc-name b{font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 5.2);letter-spacing:0;white-space:nowrap}
-.qc-name span{font-family:Arial,Inter,sans-serif;font-weight:700;font-size:calc(var(--u) * 3.45);color:var(--acc);letter-spacing:0;white-space:nowrap;margin-top:calc(var(--u) * .6)}
+.qc-name b{font-family:var(--tf);font-weight:800;font-size:calc(var(--u) * 5.2 * var(--ns));letter-spacing:0;white-space:nowrap}
+.qc-name span{font-family:var(--tf);font-weight:700;font-size:calc(var(--u) * 3.45 * var(--ns));color:var(--acc);letter-spacing:0;white-space:nowrap;margin-top:calc(var(--u) * .6)}
 .qc-num{position:relative;flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
 .qc-num svg{width:94%;height:100%;overflow:visible}
-.qc-num text{font-family:"Arial Black","Segoe UI Black",Inter,Arial,sans-serif;font-weight:900}
-.qc-lab{position:relative;font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 13);color:var(--acc);padding:0 calc(var(--u) * 4) calc(var(--u) * 6);line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.qc-num text{font-family:var(--nf);font-weight:var(--nw)}
+.qc-lab{position:relative;font-family:var(--tf);font-weight:800;font-size:calc(var(--u) * 13 * var(--ls));color:var(--acc);padding:0 calc(var(--u) * 4) calc(var(--u) * 6);line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .d-light{border:calc(var(--u) * 2.2) solid var(--acc);outline:calc(var(--u) * .6) solid var(--acc);outline-offset:calc(var(--u) * -4.2)}
 .d-light .qc-heart{opacity:.12}.d-light .qc-name b{color:var(--num)}
 .d-band .qc-top{background:var(--num);padding:calc(var(--u) * 5) calc(var(--u) * 5)}.d-band .qc-name b{color:#fff}
 .d-band .qc-lab{width:100%;text-align:center;background:var(--acc);color:var(--num);padding:calc(var(--u) * 4) calc(var(--u) * 4)}
 .d-band .qc-heart{opacity:.12}
-.d-bold{border:calc(var(--u) * 3) solid var(--num)}.d-bold .qc-top{padding-top:calc(var(--u) * 4)}.d-bold .qc-name b{font-size:calc(var(--u) * 5)}.d-bold .qc-name span{font-size:calc(var(--u) * 3.3)}.d-bold .qc-name span{color:var(--num)}
-.d-bold .qc-lab{color:var(--num);font-size:calc(var(--u) * 12)}
+.d-bold{border:calc(var(--u) * 3) solid var(--num)}.d-bold .qc-top{padding-top:calc(var(--u) * 4)}.d-bold .qc-name b{font-size:calc(var(--u) * 5 * var(--ns))}.d-bold .qc-name span{font-size:calc(var(--u) * 3.3 * var(--ns))}.d-bold .qc-name span{color:var(--num)}
+.d-bold .qc-lab{color:var(--num);font-size:calc(var(--u) * 12 * var(--ls))}
 .d-strip{flex-direction:row;align-items:stretch}.d-strip .qc-side{flex:none;width:22%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
-.d-strip .qc-side span{writing-mode:vertical-rl;transform:rotate(180deg);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 11);letter-spacing:.06em;white-space:nowrap}
+.d-strip .qc-side span{writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--tf);font-weight:800;font-size:calc(var(--u) * 11 * var(--ls));letter-spacing:.06em;white-space:nowrap}
 .d-strip .qc-main{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0;position:relative}
-.d-strip .qc-top{padding:calc(var(--u) * 6) calc(var(--u) * 4) 0}.d-strip .qc-top{gap:calc(var(--u) * 1.8)}.d-strip .qc-logo{height:calc(var(--u) * 10)}.d-strip .qc-name b{font-size:calc(var(--u) * 4.1)}.d-strip .qc-name span{font-size:calc(var(--u) * 2.7)}
+.d-strip .qc-top{padding:calc(var(--u) * 6) calc(var(--u) * 4) 0}.d-strip .qc-top{gap:calc(var(--u) * 1.8)}.d-strip .qc-logo{height:calc(var(--u) * 10)}.d-strip .qc-name b{font-size:calc(var(--u) * 4.1 * var(--ns))}.d-strip .qc-name span{font-size:calc(var(--u) * 2.7 * var(--ns))}
 .d-strip .qc-heart{opacity:.1;width:110%;left:50%}
 .d-ring .qc-ring{position:relative;width:78%;aspect-ratio:1;margin:auto;border-radius:50%;border:calc(var(--u) * 3) solid var(--acc);box-shadow:inset 0 0 0 calc(var(--u) * 1.2) var(--bg),inset 0 0 0 calc(var(--u) * 2) var(--acc);display:flex;align-items:center;justify-content:center}
 .d-ring .qc-ring svg{width:86%;height:86%}.d-ring .qc-heart{opacity:.14}
 .qc.back{justify-content:center;text-align:center;padding:calc(var(--u) * 7)}
 .qc.back .qc-logo{height:calc(var(--u) * 16);margin:0 auto calc(var(--u) * 3)}
-.qc.back h4{margin:0 0 calc(var(--u) * 4);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 7.5);color:var(--acc);letter-spacing:.03em}
-.qc.back p{margin:0;font-family:Arial,Inter,sans-serif;font-weight:600;font-size:calc(var(--u) * 5);line-height:1.35;white-space:pre-line;overflow:hidden}
-.qc.back .qc-bl{margin-top:calc(var(--u) * 5);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 3.6);line-height:1.3;color:var(--acc)}
+.qc.back h4{margin:0 0 calc(var(--u) * 4);font-family:var(--tf);font-weight:800;font-size:calc(var(--u) * 7.5);color:var(--acc);letter-spacing:.03em}
+.qc.back p{margin:0;font-family:var(--tf);font-weight:600;font-size:calc(var(--u) * 5);line-height:1.35;white-space:pre-line;overflow:hidden}
+.qc.back .qc-bl{margin-top:calc(var(--u) * 5);font-family:var(--tf);font-weight:800;font-size:calc(var(--u) * 3.6);line-height:1.3;color:var(--acc)}
 .cpg{position:relative;background:#fff;overflow:hidden;page-break-after:always;break-after:page}.cpg:last-child{page-break-after:auto;break-after:auto}
 .cpg .qc{position:absolute}.cpg.cut .qc{outline:.5pt dashed #9a9a9a;outline-offset:.04in}`;
   /** One card (front or back) in the chosen design; num is the card's number (a sample in the previews). */
   function queueCardHtml(o, num, design = o.design, back = false) {
     const [w, h] = cardSize(o);
     const c = cardColors(o, design);
-    const style = `--w:${w}in;--h:${h}in;--bg:${c.bg};--num:${c.num};--acc:${c.acc}`;
+    const nf = cardFont(o.numFont, "arialblack"), tf = cardFont(o.textFont, "arial");
+    const pct = (v) => Math.min(1.5, Math.max(.6, Number(v) / 100 || 1));
+    const style = `--w:${w}in;--h:${h}in;--bg:${c.bg};--num:${c.num};--acc:${c.acc};--nf:${nf[2].replace(/"/g, "'")};--nw:${nf[3]};--tf:${tf[2].replace(/"/g, "'")};--ls:${pct(o.labelScale)};--ns:${pct(o.nameScale)}`;
     const logo = `<img class="qc-logo" src="${LOGO}" alt="">`;
     if (back) return `<div class="qc back d-${design}" style="${style}">${o.logo ? logo : ""}<h4>${esc(o.box === "H" ? "HMO CARD" : "QUEUE CARD")}</h4><p>${esc(o.backText || "")}</p>${o.name ? `<div class="qc-bl">${esc(o.line1)} ${esc(o.line2)}</div>` : ""}</div>`;
     const text = o.pad ? String(num).padStart(2, "0") : String(num);
@@ -3727,8 +3740,12 @@ function downloadQueueReport(xlsx, state, now) {
           <label class="cp-f${o.back ? "" : " hidden"}" id="cp-backbox">Back of the card<textarea data-cp="backText" rows="5" maxlength="400">${esc(o.backText)}</textarea></label>
           <label class="pp-l">Colors</label>
           <div class="cp-colors"><label>Card<input type="color" data-cpcolor="bg" value="${cardColors(o).bg}"></label><label>Number<input type="color" data-cpcolor="num" value="${cardColors(o).num}"></label><label>Gold / accent<input type="color" data-cpcolor="acc" value="${cardColors(o).acc}"></label><button type="button" class="btn sm ghost" data-act="cardPrintColors">↺ Design colors</button></div>
-          <label class="pp-l" for="cp-scale">Number size · <span id="cp-scale-v">${esc(o.numScale)}%</span></label>
-          <input type="range" id="cp-scale" min="70" max="130" step="5" data-cp="numScale" value="${esc(o.numScale)}">
+          <label class="pp-l">Fonts</label>
+          <div class="pp-row"><label>Number<select data-cp="numFont">${CARD_FONTS.map((f) => opt(f[0], f[1], o.numFont)).join("")}</select></label></div>
+          <div class="pp-row"><label>Words (counter and clinic name)<select data-cp="textFont">${CARD_FONTS.map((f) => opt(f[0], f[1].replace(" (like the cards now)", ""), o.textFont)).join("")}</select></label></div>
+          ${[["numScale", "Number size", 70, 130], ["labelScale", "Counter words size (Concierge)", 60, 140], ["nameScale", "Clinic name size", 70, 130]].map(([k, l, lo, hi]) => `<label class="pp-l" for="cp-${k}">${l} · <span data-cpval="${k}">${esc(o[k])}%</span></label>
+          <input type="range" id="cp-${k}" min="${lo}" max="${hi}" step="5" data-cp="${k}" value="${esc(o[k])}">`).join("")}
+          <button type="button" class="btn sm ghost" data-act="cardPrintFonts" style="justify-self:start">↺ Default fonts and sizes</button>
           <label class="pp-l">Card size</label>
           <div class="pp-seg">${CARD_SIZES.map((s) => `<button type="button" data-cpset="size" data-v="${s[0]}" class="${o.size === s[0] ? "on" : ""}">${esc(s[1])}<small>${s[2]} × ${s[3]} in</small></button>`).join("")}<button type="button" data-cpset="size" data-v="c" class="${o.size === "c" ? "on" : ""}">Custom<small>${o.unit}</small></button></div>
           <div class="pp-row${o.size === "c" ? "" : " hidden"}" id="cp-custom"><label>Width<input type="number" min="1" max="20" step="0.05" data-cp="cw" value="${esc(o.cw)}"></label><label>Height<input type="number" min="1" max="28" step="0.05" data-cp="ch" value="${esc(o.ch)}"></label><label>Unit<select data-cp="unit">${opt("in", "inches", o.unit)}${opt("cm", "cm", o.unit)}</select></label></div>
@@ -3804,7 +3821,7 @@ function downloadQueueReport(xlsx, state, now) {
       const key = el.dataset.cp;
       cardPrint[key] = el.type === "checkbox" ? el.checked : el.value;
       if (key === "back") $("#cp-backbox")?.classList.toggle("hidden", !cardPrint.back);
-      if (key === "numScale") $("#cp-scale-v").textContent = `${el.value}%`;
+      const val = $(`#cardprint-modal [data-cpval="${key}"]`); if (val) val.textContent = `${el.value}%`;
     }
     cardPrintSave();
     renderCardPrintParts();
@@ -9049,6 +9066,7 @@ function downloadQueueReport(xlsx, state, now) {
       case "cardPrintCloseBg": if (event.target === el) { cardPrint = null; renderCardPrint(); } break;
       case "cardPrintGo": printCards(); break;
       case "cardPrintAll": if (cardPrint) { cardPrint.numbers = `1-${cardCountOf(state.settings, cardPrint.box)}`; const n = $("#cp-nums"); if (n) n.value = cardPrint.numbers; renderCardPrintParts(); } break;
+      case "cardPrintFonts": if (cardPrint) { Object.assign(cardPrint, { numFont: "arialblack", textFont: "arial", numScale: 100, labelScale: 100, nameScale: 100 }); cardPrintSave(); renderCardPrint(); } break;
       case "cardPrintColors": if (cardPrint) { const { [cardPrint.design]: _drop, ...rest } = cardPrint.colors ?? {}; cardPrint.colors = rest; cardPrintSave(); renderCardPrint(); } break;
       case "preprintClose": preprint = null; renderPreprint(); break;
       case "preprintCloseBg": if (event.target === el) { preprint = null; renderPreprint(); } break;
