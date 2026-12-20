@@ -343,6 +343,14 @@ tr.cancelled td { opacity: .55; }
 .pp-btns { display: flex; gap: 8px; margin-top: 10px; } .pp-btns .btn { flex: 1; justify-content: center; }
 .pp-kept { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; } .pp-kept li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 9px; padding: 4px 4px 4px 10px; background: #fff; }
 .pp-prev { display: flex; flex-direction: column; align-items: center; gap: 8px; } .pp-k { align-self: stretch; margin: 0; color: var(--muted); font-weight: 600; font-size: 13px; } .pp-sheet { box-shadow: 0 10px 30px rgba(47,40,28,.18); overflow: hidden; background: #fff; }
+/* 🖨 Print laminated cards. */
+.cp { width: min(1120px, 100%); } .cp .pp-grid { grid-template-columns: 380px 1fr; }
+.cp-designs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; } .cp-d { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 2px solid var(--line); border-radius: 11px; padding: 6px 4px 5px; background: #fff; cursor: pointer; font: inherit; font-size: 11.5px; color: var(--ink); } .cp-d.on { border-color: var(--primary); background: #fff8e6; } .cp-d b { font-weight: 700; line-height: 1.15; text-align: center; }
+.cp-thumb { display: block; overflow: hidden; border-radius: 4px; box-shadow: 0 1px 4px rgba(47,40,28,.25); pointer-events: none; }
+.cp-f { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 4px; } .cp-f input, .cp-f textarea, .pp-row input[type=text] { display: block; width: 100%; font: inherit; font-size: 13.5px; color: var(--ink); padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: #fff; margin-top: 2px; } .cp-f textarea { resize: vertical; }
+.cp-colors { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; } .cp-colors label { display: flex; flex-direction: column; align-items: center; font-size: 11.5px; color: var(--muted); font-weight: 600; } .cp-colors input[type=color] { width: 46px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.cp input[type=range] { width: 100%; accent-color: var(--primary); }
+.cp-one { overflow: hidden; } .cp-one .qc, .pp-sheet .qc { box-shadow: 0 6px 18px rgba(47,40,28,.22); }
 /* Patients seen before: suggestions under the registration name. */
 .sugg-wrap { position: relative; } .sugg-wrap .field { margin-bottom: 0; } .sugg-wrap { margin-bottom: 12px; }
 .sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(47,40,28,.18); max-height: 340px; overflow-y: auto; padding: 4px; }
@@ -2749,7 +2757,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-17.2";
+const BOARD_VERSION = "2026-12-20.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3553,6 +3561,264 @@ function downloadQueueReport(xlsx, state, now) {
   }
 
   // ---------- 🖨 Pre-printed queue numbers: slips printed ahead of time for a day, with their numbers kept ----------
+  // ---------- 🖨 Print laminated cards: a lost or broken card is printed again (or a new box), in one of several designs ----------
+  const CARDPRINT_KEY = "thsc-queue-cardprint";
+  /** The designs: [key, name, what it is like, default colors (background, number, accent)]. */
+  const CARD_DESIGNS = [
+    ["classic", "Classic", "Like the cards now: dark card, gold heart behind a white number", ["#2b2620", "#ffffff", "#d8a321"]],
+    ["light", "Light · ink saver", "White card with a gold frame: uses little ink", ["#ffffff", "#2f281c", "#c8961c"]],
+    ["band", "Gold bands", "Brown band with the logo on top, gold band with the counter below", ["#fff8e6", "#2f281c", "#d8a321"]],
+    ["bold", "Extra big number", "Black on white, the number as big as it fits: easy to read for seniors", ["#ffffff", "#111111", "#111111"]],
+    ["strip", "Side stripe", "White card with a colored stripe and the counter written along it", ["#ffffff", "#2f281c", "#d8a321"]],
+    ["ring", "Gold ring", "Dark card, the number inside a gold circle", ["#2f281c", "#ffffff", "#f0c864"]],
+  ];
+  /** Card sizes in inches: [key, name, width, height]. */
+  const CARD_SIZES = [["thsc", "THSC card", 2.75, 3.5], ["id", "ID card size", 2.125, 3.375], ["3x4", "3 × 4 in", 3, 4], ["4x6", "4 × 6 in", 4, 6]];
+  /** Papers in inches. */
+  const CARD_PAPERS = [["a4", "A4", 8.27, 11.69], ["letter", "Letter", 8.5, 11], ["long", "Long bond (8.5 × 13 in)", 8.5, 13]];
+  const CARD_BACK = "Wait for this number on the TV, then go to the counter it shows. Please return the card.\n\nHintayin ang numerong ito sa TV. Pakibalik ang card.";
+  let cardPrint = null;
+  /** The clinic's name on two lines, as on the cards: THE HEART SPECIALISTS / CLINIC AND DIAGNOSTIC CENTER. */
+  function cardNameLines() {
+    const name = clinicNameOf(state.settings).trim();
+    const m = /^(.*?)\s+clinic$/i.exec(name);
+    return m ? [m[1].toUpperCase(), "CLINIC AND DIAGNOSTIC CENTER"] : [name.toUpperCase(), "AND DIAGNOSTIC CENTER"];
+  }
+  /** The bottom words of a card: the counter's name without its number (Concierge 1 → Concierge). */
+  const cardCounterWord = (box) => (cardCounterNames(state.settings, box)[0] || (box === "H" ? "HMO" : "Concierge")).replace(/\s*\d+$/, "") || (box === "H" ? "HMO" : "Concierge");
+  function cardPrintSaved(box) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(CARDPRINT_KEY) || "{}") || {}; } catch { saved = {}; }
+    const [line1, line2] = cardNameLines();
+    const o = { design: "classic", size: "thsc", cw: 2.75, ch: 3.5, unit: "in", paper: "a4", cut: true, logo: true, name: true, heart: true, pad: true, back: false, backText: CARD_BACK, line1, line2, numScale: 100, colors: {}, ...saved };
+    o.box = box;
+    o.label = saved.labels?.[box] ?? cardCounterWord(box);
+    o.numbers = "";
+    if (!CARD_DESIGNS.some((d) => d[0] === o.design)) o.design = "classic";
+    return o;
+  }
+  function cardPrintSave() {
+    if (!cardPrint) return;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(CARDPRINT_KEY) || "{}") || {}; } catch { saved = {}; }
+    const { numbers, box, label, ...keep } = cardPrint;
+    try { localStorage.setItem(CARDPRINT_KEY, JSON.stringify({ ...keep, labels: { ...(saved.labels ?? {}), [box]: label } })); } catch { /* not kept on this computer */ }
+  }
+  /** "56", "1-10, 15" or "3 7 9": the card numbers, in order, no repeats (at most 300). */
+  function parseCardNumbers(text) {
+    const out = [];
+    for (const part of String(text).split(/[\s,;]+/).filter(Boolean)) {
+      const m = /^(\d{1,3})(?:\s*[-–to]+\s*(\d{1,3}))?$/i.exec(part);
+      if (!m) return null;
+      const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2]);
+      if (!a || !b || b < a || b - a > 300) return null;
+      for (let n = a; n <= b; n++) if (!out.includes(n)) out.push(n);
+    }
+    return out.slice(0, 300);
+  }
+  const cardColors = (o, design = o.design) => { const d = CARD_DESIGNS.find((x) => x[0] === design)[3]; const c = o.colors?.[design] ?? {}; const accent = o.box === "H" && design === "strip" && !c.acc ? "#2d6fb5" : d[2]; return { bg: c.bg || d[0], num: c.num || d[1], acc: c.acc || accent }; };
+  const cardSize = (o) => { const s = CARD_SIZES.find((x) => x[0] === o.size); if (s) return [s[2], s[3]]; const k = o.unit === "cm" ? 1 / 2.54 : 1; return [Math.min(8, Math.max(1, Number(o.cw) * k || 2.75)), Math.min(11, Math.max(1, Number(o.ch) * k || 3.5))]; };
+  /** How many cards fit on the paper: portrait or landscape, whichever holds more. */
+  function cardGeometry(o) {
+    const [w, h] = cardSize(o);
+    const p = CARD_PAPERS.find((x) => x[0] === o.paper) ?? CARD_PAPERS[0];
+    const margin = 0.25, gap = o.cut ? 0.12 : 0.08;
+    const fit = (W, H) => { const cols = Math.max(0, Math.floor((W - 2 * margin + gap) / (w + gap))); const rows = Math.max(0, Math.floor((H - 2 * margin + gap) / (h + gap))); return { W, H, cols, rows, per: cols * rows }; };
+    const port = fit(p[2], p[3]), land = fit(p[3], p[2]);
+    const g = land.per > port.per ? { ...land, landscape: true } : { ...port, landscape: false };
+    return { ...g, w, h, gap, paper: p };
+  }
+  /** The CSS of the cards (sizes follow the card's width, so every size looks the same). */
+  const CARD_CSS = `.qc{position:relative;overflow:hidden;box-sizing:border-box;width:var(--w);height:var(--h);background:var(--bg);color:var(--num);font-family:"Arial Black","Segoe UI Black",Inter,Arial,sans-serif;--u:calc(var(--w) / 100);display:flex;flex-direction:column;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.qc *{box-sizing:border-box}.qc img{display:block}
+.qc-heart{position:absolute;left:50%;top:55%;width:100%;transform:translate(-50%,-50%);opacity:.16}
+.qc-top{position:relative;display:flex;align-items:center;justify-content:center;gap:calc(var(--u) * 2.5);width:100%;padding:calc(var(--u) * 6) calc(var(--u) * 5) 0}
+.qc-logo{height:calc(var(--u) * 13);width:auto}
+.qc-name{display:flex;flex-direction:column;line-height:1.05;text-align:left;min-width:0}
+.qc-name b{font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 5.2);letter-spacing:0;white-space:nowrap}
+.qc-name span{font-family:Arial,Inter,sans-serif;font-weight:700;font-size:calc(var(--u) * 3.45);color:var(--acc);letter-spacing:0;white-space:nowrap;margin-top:calc(var(--u) * .6)}
+.qc-num{position:relative;flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
+.qc-num svg{width:94%;height:100%;overflow:visible}
+.qc-num text{font-family:"Arial Black","Segoe UI Black",Inter,Arial,sans-serif;font-weight:900}
+.qc-lab{position:relative;font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 13);color:var(--acc);padding:0 calc(var(--u) * 4) calc(var(--u) * 6);line-height:1;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.d-light{border:calc(var(--u) * 2.2) solid var(--acc);outline:calc(var(--u) * .6) solid var(--acc);outline-offset:calc(var(--u) * -4.2)}
+.d-light .qc-heart{opacity:.12}.d-light .qc-name b{color:var(--num)}
+.d-band .qc-top{background:var(--num);padding:calc(var(--u) * 5) calc(var(--u) * 5)}.d-band .qc-name b{color:#fff}
+.d-band .qc-lab{width:100%;text-align:center;background:var(--acc);color:var(--num);padding:calc(var(--u) * 4) calc(var(--u) * 4)}
+.d-band .qc-heart{opacity:.12}
+.d-bold{border:calc(var(--u) * 3) solid var(--num)}.d-bold .qc-top{padding-top:calc(var(--u) * 4)}.d-bold .qc-name b{font-size:calc(var(--u) * 5)}.d-bold .qc-name span{font-size:calc(var(--u) * 3.3)}.d-bold .qc-name span{color:var(--num)}
+.d-bold .qc-lab{color:var(--num);font-size:calc(var(--u) * 12)}
+.d-strip{flex-direction:row;align-items:stretch}.d-strip .qc-side{flex:none;width:22%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+.d-strip .qc-side span{writing-mode:vertical-rl;transform:rotate(180deg);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 11);letter-spacing:.06em;white-space:nowrap}
+.d-strip .qc-main{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0;position:relative}
+.d-strip .qc-top{padding:calc(var(--u) * 6) calc(var(--u) * 4) 0}.d-strip .qc-top{gap:calc(var(--u) * 1.8)}.d-strip .qc-logo{height:calc(var(--u) * 10)}.d-strip .qc-name b{font-size:calc(var(--u) * 4.1)}.d-strip .qc-name span{font-size:calc(var(--u) * 2.7)}
+.d-strip .qc-heart{opacity:.1;width:110%;left:50%}
+.d-ring .qc-ring{position:relative;width:78%;aspect-ratio:1;margin:auto;border-radius:50%;border:calc(var(--u) * 3) solid var(--acc);box-shadow:inset 0 0 0 calc(var(--u) * 1.2) var(--bg),inset 0 0 0 calc(var(--u) * 2) var(--acc);display:flex;align-items:center;justify-content:center}
+.d-ring .qc-ring svg{width:86%;height:86%}.d-ring .qc-heart{opacity:.14}
+.qc.back{justify-content:center;text-align:center;padding:calc(var(--u) * 7)}
+.qc.back .qc-logo{height:calc(var(--u) * 16);margin:0 auto calc(var(--u) * 3)}
+.qc.back h4{margin:0 0 calc(var(--u) * 4);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 7.5);color:var(--acc);letter-spacing:.03em}
+.qc.back p{margin:0;font-family:Arial,Inter,sans-serif;font-weight:600;font-size:calc(var(--u) * 5);line-height:1.35;white-space:pre-line;overflow:hidden}
+.qc.back .qc-bl{margin-top:calc(var(--u) * 5);font-family:Arial,Inter,sans-serif;font-weight:800;font-size:calc(var(--u) * 3.6);line-height:1.3;color:var(--acc)}
+.cpg{position:relative;background:#fff;overflow:hidden;page-break-after:always;break-after:page}.cpg:last-child{page-break-after:auto;break-after:auto}
+.cpg .qc{position:absolute}.cpg.cut .qc{outline:.5pt dashed #9a9a9a;outline-offset:.04in}`;
+  /** One card (front or back) in the chosen design; num is the card's number (a sample in the previews). */
+  function queueCardHtml(o, num, design = o.design, back = false) {
+    const [w, h] = cardSize(o);
+    const c = cardColors(o, design);
+    const style = `--w:${w}in;--h:${h}in;--bg:${c.bg};--num:${c.num};--acc:${c.acc}`;
+    const logo = `<img class="qc-logo" src="${LOGO}" alt="">`;
+    if (back) return `<div class="qc back d-${design}" style="${style}">${o.logo ? logo : ""}<h4>${esc(o.box === "H" ? "HMO CARD" : "QUEUE CARD")}</h4><p>${esc(o.backText || "")}</p>${o.name ? `<div class="qc-bl">${esc(o.line1)} ${esc(o.line2)}</div>` : ""}</div>`;
+    const text = o.pad ? String(num).padStart(2, "0") : String(num);
+    const digits = text.length;
+    const scale = Math.min(1.4, Math.max(.6, Number(o.numScale) / 100 || 1)) * (design === "bold" ? 1.12 : 1);
+    const ring = design === "ring";
+    const fs = Math.round((ring ? (digits > 2 ? 82 : 112) : digits > 2 ? 92 : 128) * scale);
+    const stroke = design === "classic" || design === "ring" ? Math.max(3, Math.round(fs * .055)) : design === "light" || design === "band" ? Math.round(fs * .03) : 0;
+    const svg = `<svg viewBox="0 0 200 ${ring ? 200 : 150}" preserveAspectRatio="xMidYMid meet"><text x="100" y="${ring ? 100 : 75}" dominant-baseline="central" text-anchor="middle" font-size="${fs}" letter-spacing="${digits > 1 ? -3 : 0}" fill="${c.num}"${stroke ? ` stroke="${c.acc}" stroke-width="${stroke}" stroke-linejoin="round" paint-order="stroke"` : ""}>${esc(text)}</text></svg>`;
+    const top = o.logo || o.name ? `<div class="qc-top">${o.logo ? logo : ""}${o.name ? `<div class="qc-name"><b>${esc(o.line1)}</b><span>${esc(o.line2)}</span></div>` : ""}</div>` : "";
+    const heart = o.heart && design !== "bold" ? `<img class="qc-heart" src="${LOGO}" alt="">` : "";
+    const label = o.label ? `<div class="qc-lab">${esc(o.label)}</div>` : "";
+    if (design === "strip") return `<div class="qc d-strip" style="${style}"><div class="qc-side"><span>${esc(o.label || "")}</span></div><div class="qc-main">${heart}${top}<div class="qc-num">${svg}</div></div></div>`;
+    if (ring) return `<div class="qc d-ring" style="${style}">${heart}${top}<div class="qc-num"><div class="qc-ring">${svg}</div></div>${label}</div>`;
+    return `<div class="qc d-${design}" style="${style}">${heart}${top}<div class="qc-num">${svg}</div>${label}</div>`;
+  }
+  /** Pages of cards, in inches. With the back: each page of fronts is followed by its backs, mirrored for two-sided printing (flip on the long edge). */
+  function cardPagesHtml(o, g, nums) {
+    const pages = [];
+    const left0 = (g.W - (g.cols * g.w + (g.cols - 1) * g.gap)) / 2, top0 = (g.H - (g.rows * g.h + (g.rows - 1) * g.gap)) / 2;
+    const place = (i, mirror) => { const r = Math.floor(i / g.cols), col = i % g.cols; const cc = mirror ? g.cols - 1 - col : col; return `left:${(left0 + cc * (g.w + g.gap)).toFixed(3)}in;top:${(top0 + r * (g.h + g.gap)).toFixed(3)}in`; };
+    for (let start = 0; start < nums.length; start += g.per) {
+      const chunk = nums.slice(start, start + g.per);
+      const page = (back) => `<div class="cpg${o.cut ? " cut" : ""}" style="width:${g.W}in;height:${g.H}in">${chunk.map((n, i) => queueCardHtml(o, n, o.design, back).replace('style="', `style="${place(i, back)};`)).join("")}</div>`;
+      pages.push(page(false));
+      if (o.back) pages.push(page(true));
+    }
+    return pages.join("");
+  }
+  function openCardPrint(box = "R") {
+    cardPrint = cardPrintSaved(box === "H" ? "H" : "R");
+    renderCardPrint();
+    setTimeout(() => $("#cp-nums")?.focus(), 50);
+  }
+  function renderCardPrint() {
+    let root = $("#cardprint-modal");
+    if (!cardPrint) { root?.remove(); return; }
+    if (!root) { root = document.createElement("div"); root.id = "cardprint-modal"; document.body.appendChild(root); }
+    const o = cardPrint;
+    const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+    const count = cardCountOf(state.settings, o.box);
+    root.innerHTML = `<div class="modal-bg" data-act="cardPrintCloseBg"><section class="panel modal pp cp" role="dialog" aria-label="Print laminated cards">
+      <div class="panel-h"><div><h2>🖨 Print ${o.box === "H" ? "HMO " : ""}laminated cards</h2><p>A card lost or broken? Type its number and print it again. Print on card paper or sticker paper, cut on the lines, then laminate.</p></div><button type="button" class="btn sm ghost" data-act="cardPrintClose">Close</button></div>
+      <div class="panel-b pp-grid">
+        <div class="pp-form">
+          <label class="pp-l" for="cp-nums">Card numbers</label>
+          <input type="text" id="cp-nums" data-cp="numbers" value="${esc(o.numbers)}" placeholder="e.g. 56 · or 3, 7, 12 · or 1-${count}" autocomplete="off" style="width:100%;font:inherit;font-size:18px;font-weight:700;padding:8px 10px;border:1px solid var(--line);border-radius:9px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn sm outline" data-act="cardPrintAll">All ${o.box === "H" ? "HMO " : ""}cards (01–${pad2(count)})</button></div>
+          <p class="pp-hint" id="cp-numhint"></p>
+          <label class="pp-l">Design</label>
+          <div class="cp-designs">${CARD_DESIGNS.map(([k, name, about]) => `<button type="button" class="cp-d${o.design === k ? " on" : ""}" data-cpset="design" data-v="${k}" title="${esc(about)}"><span class="cp-thumb" data-thumb="${k}"></span><b>${esc(name)}</b></button>`).join("")}</div>
+          <p class="pp-hint" id="cp-about"></p>
+          <label class="pp-l">Words on the card</label>
+          <label class="cp-f">Bottom (the counter)<input type="text" maxlength="24" data-cp="label" value="${esc(o.label)}" placeholder="Concierge"></label>
+          <div class="pp-row"><label>Clinic name, line 1<input type="text" maxlength="40" data-cp="line1" value="${esc(o.line1)}"></label></div>
+          <div class="pp-row"><label>Line 2<input type="text" maxlength="40" data-cp="line2" value="${esc(o.line2)}"></label></div>
+          ${[["logo", "Logo"], ["name", "Clinic name"], ["heart", "Big heart behind the number"], ["pad", "Two digits (07, not 7)"], ["cut", "Cut lines"], ["back", "Print the back too (instructions)"]].map(([k, l]) => `<label class="pp-chk"><input type="checkbox" data-cp="${k}"${o[k] ? " checked" : ""}> ${l}</label>`).join("")}
+          <label class="cp-f${o.back ? "" : " hidden"}" id="cp-backbox">Back of the card<textarea data-cp="backText" rows="5" maxlength="400">${esc(o.backText)}</textarea></label>
+          <label class="pp-l">Colors</label>
+          <div class="cp-colors"><label>Card<input type="color" data-cpcolor="bg" value="${cardColors(o).bg}"></label><label>Number<input type="color" data-cpcolor="num" value="${cardColors(o).num}"></label><label>Gold / accent<input type="color" data-cpcolor="acc" value="${cardColors(o).acc}"></label><button type="button" class="btn sm ghost" data-act="cardPrintColors">↺ Design colors</button></div>
+          <label class="pp-l" for="cp-scale">Number size · <span id="cp-scale-v">${esc(o.numScale)}%</span></label>
+          <input type="range" id="cp-scale" min="70" max="130" step="5" data-cp="numScale" value="${esc(o.numScale)}">
+          <label class="pp-l">Card size</label>
+          <div class="pp-seg">${CARD_SIZES.map((s) => `<button type="button" data-cpset="size" data-v="${s[0]}" class="${o.size === s[0] ? "on" : ""}">${esc(s[1])}<small>${s[2]} × ${s[3]} in</small></button>`).join("")}<button type="button" data-cpset="size" data-v="c" class="${o.size === "c" ? "on" : ""}">Custom<small>${o.unit}</small></button></div>
+          <div class="pp-row${o.size === "c" ? "" : " hidden"}" id="cp-custom"><label>Width<input type="number" min="1" max="20" step="0.05" data-cp="cw" value="${esc(o.cw)}"></label><label>Height<input type="number" min="1" max="28" step="0.05" data-cp="ch" value="${esc(o.ch)}"></label><label>Unit<select data-cp="unit">${opt("in", "inches", o.unit)}${opt("cm", "cm", o.unit)}</select></label></div>
+          <label class="pp-l" for="cp-paper">Paper</label>
+          <select id="cp-paper" data-cp="paper">${CARD_PAPERS.map((p) => opt(p[0], p[1], o.paper)).join("")}</select>
+          <p class="pp-hint">Opens this computer's print window. Set <b>Scale: 100% / Actual size</b>, <b>Margins: None</b>, and tick <b>Background graphics</b> so the card colors print.</p>
+          <div class="pp-fit" id="cp-fit"></div>
+          <div class="pp-btns"><button type="button" class="btn outline" data-act="cardPrintClose">Cancel</button><button type="button" class="btn" id="cp-go" data-act="cardPrintGo">🖨 Print…</button></div>
+        </div>
+        <div class="pp-prev"><p class="pp-k">This card · actual look</p><div class="cp-one" id="cp-one"></div><p class="pp-k" id="cp-k"></p><div class="pp-sheet" id="cp-sheet"></div></div>
+      </div></section></div>`;
+    renderCardPrintParts();
+  }
+  /** The parts that follow the choices: the design thumbnails, the big preview, page 1 and how many fit. */
+  function renderCardPrintParts() {
+    const o = cardPrint;
+    if (!o || !$("#cp-fit")) return;
+    const nums = parseCardNumbers(o.numbers);
+    const count = cardCountOf(state.settings, o.box);
+    const sample = nums?.[0] ?? 56;
+    const g = cardGeometry(o);
+    const [w, h] = cardSize(o);
+    const px = 96;
+    const cssOnce = `<style>${CARD_CSS}</style>`;
+    document.querySelectorAll("#cardprint-modal [data-thumb]").forEach((el) => {
+      const k = el.dataset.thumb; const s = 92 / (w * px);
+      el.style.width = `${w * px * s}px`; el.style.height = `${h * px * s}px`;
+      el.innerHTML = `${cssOnce}<div style="transform:scale(${s});transform-origin:0 0">${queueCardHtml(o, sample, k)}</div>`;
+    });
+    $("#cp-about").textContent = CARD_DESIGNS.find((d) => d[0] === o.design)[2];
+    const one = $("#cp-one"); const s1 = Math.min(270 / (w * px), 340 / (h * px));
+    one.style.width = `${w * px * s1 * (o.back ? 2 : 1) + (o.back ? 14 : 0)}px`; one.style.height = `${h * px * s1}px`;
+    one.innerHTML = `${cssOnce}<div style="display:flex;gap:14px"><div style="width:${w * px * s1}px;height:${h * px * s1}px"><div style="transform:scale(${s1});transform-origin:0 0">${queueCardHtml(o, sample)}</div></div>${o.back ? `<div style="width:${w * px * s1}px;height:${h * px * s1}px"><div style="transform:scale(${s1});transform-origin:0 0">${queueCardHtml(o, sample, o.design, true)}</div></div>` : ""}</div>`;
+    const hint = $("#cp-numhint");
+    const over = (nums ?? []).filter((n) => n > count);
+    hint.className = `pp-hint${nums === null || over.length ? " err" : ""}`;
+    hint.innerHTML = nums === null ? "Type numbers like 56, or 3, 7, 12, or a range like 1-20."
+      : !nums.length ? `Type the card number to print (cards 01 to ${pad2(count)}).`
+      : over.length ? `⚠ ${over.map(pad2).join(", ")} ${over.length === 1 ? "is" : "are"} above the number of ${o.box === "H" ? "HMO " : ""}cards (${count}): the counters only call cards 01–${pad2(count)}. Add more cards above first.`
+      : `${nums.length} card${nums.length === 1 ? "" : "s"}: ${nums.slice(0, 12).map((n) => (o.pad ? pad2(n) : n)).join(", ")}${nums.length > 12 ? " …" : ""}`;
+    const list = nums?.length ? nums : [];
+    const pages = g.per && list.length ? Math.ceil(list.length / g.per) * (o.back ? 2 : 1) : 0;
+    $("#cp-fit").className = `pp-fit${!g.per || !list.length ? " err" : ""}`;
+    $("#cp-fit").innerHTML = !g.per ? "The card is bigger than the paper. Choose a smaller card or a bigger paper."
+      : !list.length ? "Type the card numbers first."
+      : `<b>${g.per}</b> cards per page (${g.cols} × ${g.rows})<br>${list.length} card${list.length === 1 ? "" : "s"} → <b>${pages}</b> page${pages === 1 ? "" : "s"}${o.back ? " (fronts and backs: print on both sides, flip on the long edge)" : ""}`;
+    $("#cp-k").textContent = `Page 1 · ${g.paper[1].split(" (")[0]} · ${g.landscape ? "Landscape" : "Portrait"} · cards ${w.toFixed(2).replace(/\.?0+$/, "")} × ${h.toFixed(2).replace(/\.?0+$/, "")} in`;
+    const sheet = $("#cp-sheet");
+    const sc = Math.min(560 / (g.W * px), 620 / (g.H * px));
+    sheet.style.width = `${g.W * px * sc}px`; sheet.style.height = `${g.H * px * sc}px`;
+    sheet.innerHTML = `${cssOnce}<div style="transform:scale(${sc});transform-origin:0 0">${g.per ? cardPagesHtml({ ...o, back: false }, g, (list.length ? list : [sample]).slice(0, g.per)) : `<div class="cpg" style="width:${g.W}in;height:${g.H}in"></div>`}</div>`;
+    $("#cp-go").disabled = !g.per || !list.length;
+  }
+  function printCards() {
+    const o = cardPrint;
+    const nums = parseCardNumbers(o.numbers);
+    const g = cardGeometry(o);
+    if (!nums?.length || !g.per) { toast(!g.per ? "The card is bigger than the paper." : "Type the card numbers first.", true); return; }
+    const win = window.open("", "thsc-cards", "width=900,height=760");
+    if (!win) { toast("The browser blocked the print window — allow pop-ups for this page.", true); return; }
+    win.document.open();
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${o.box === "H" ? "HMO cards" : "Laminated cards"} · ${esc(nums.slice(0, 6).map((n) => (o.pad ? pad2(n) : n)).join(", "))}${nums.length > 6 ? " …" : ""}</title><style>@page{size:${g.W}in ${g.H}in;margin:0}html,body{margin:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}${CARD_CSS}</style></head><body>${cardPagesHtml(o, g, nums)}<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
+    win.document.close();
+    toast(`${nums.length} card${nums.length === 1 ? "" : "s"} ready to print.`);
+  }
+  document.addEventListener("input", (event) => {
+    const el = event.target.closest?.("[data-cp], [data-cpcolor]");
+    if (!el || !cardPrint) return;
+    if (el.dataset.cpcolor) {
+      const d = cardPrint.design;
+      cardPrint.colors = { ...cardPrint.colors, [d]: { ...(cardPrint.colors?.[d] ?? {}), [el.dataset.cpcolor]: el.value } };
+    } else {
+      const key = el.dataset.cp;
+      cardPrint[key] = el.type === "checkbox" ? el.checked : el.value;
+      if (key === "back") $("#cp-backbox")?.classList.toggle("hidden", !cardPrint.back);
+      if (key === "numScale") $("#cp-scale-v").textContent = `${el.value}%`;
+    }
+    cardPrintSave();
+    renderCardPrintParts();
+  });
+  document.addEventListener("click", (event) => {
+    const el = event.target.closest?.("[data-cpset]");
+    if (!el || !cardPrint) return;
+    cardPrint[el.dataset.cpset] = el.dataset.v;
+    if (el.dataset.cpset === "design") { renderCardPrint(); cardPrintSave(); return; }
+    el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el));
+    $("#cp-custom")?.classList.toggle("hidden", cardPrint.size !== "c");
+    cardPrintSave();
+    renderCardPrintParts();
+  });
   const PREPRINT_KEY = "thsc-queue-preprint";
   const PREPRINT_PAPERS = [["a4", "A4 (210 × 297 mm)", 210, 297], ["letter", "Letter / Short bond (8.5 × 11 in)", 216, 279], ["long", "Long bond (8.5 × 13 in)", 216, 330], ["legal", "Legal (8.5 × 14 in)", 216, 356], ["a5", "A5 (148 × 210 mm)", 148, 210]];
   const PREPRINT_SLIPS = [["s", "Small", 50, 30], ["m", "Medium", 70, 45], ["l", "Large", 90, 60]];
@@ -5939,6 +6205,7 @@ function downloadQueueReport(xlsx, state, now) {
             <div class="wifi-row"><label class="field">Counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.cardCounters[0])}" data-cardname="0"></label><label class="field">Counter 2<input type="text" maxlength="40" value="${esc(draft.cardCounters[1])}" data-cardname="1"></label></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="0">🔊 Hear the call · counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-counter="1">🔊 Counter 2</button></div>
             <div class="card-reset"><div id="card-reset-info">${cardResetInfo()}</div><button type="button" class="btn sm danger" data-act="cardsReset">↺ Reset cards to 01</button></div>
+            <div class="card-reset"><div><b>🖨 Print cards</b><small>A card lost or broken? Type its number and print a new one, in the clinic's card design.</small></div><button type="button" class="btn sm outline" data-act="cardPrintOpen">🖨 Print cards…</button></div>
             <div class="hmo-cfg">
               <h3>🏥 HMO laminated cards</h3>
               <p class="yt-hint">HMO patients take a card from their own box (HMO cards 01, 02 …). The HMO Desk calls them (TV and voice: "HMO card number 7. Please proceed to HMO Desk 1."), chooses <b>HMO</b> or <b>HMO · Priority</b> and gives the HMO number. Shown on Front desk › HMO patients.</p>
@@ -5948,6 +6215,7 @@ function downloadQueueReport(xlsx, state, now) {
               <div class="wifi-row"><label class="field">HMO counter 1 (what the TV says)<input type="text" maxlength="40" value="${esc(draft.hmoCardCounters[0])}" data-cardname="0" data-box="H"></label><label class="field">HMO counter 2<input type="text" maxlength="40" value="${esc(draft.hmoCardCounters[1])}" data-cardname="1" data-box="H"></label></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-box="H" data-counter="0">🔊 Hear the call · HMO counter 1</button><button type="button" class="btn sm outline" data-act="cardVoiceTest" data-box="H" data-counter="1">🔊 HMO counter 2</button></div>
               <div class="card-reset"><div id="hmo-card-reset-info">${cardResetInfo("H")}</div><button type="button" class="btn sm danger" data-act="cardsReset" data-box="H">↺ Reset HMO cards to 01</button></div>
+              <div class="card-reset"><div><b>🖨 Print HMO cards</b><small>Type the HMO card number and print a new one.</small></div><button type="button" class="btn sm outline" data-act="cardPrintOpen" data-box="H">🖨 Print HMO cards…</button></div>
             </div>
           </div></section>
         <section class="panel"><div class="panel-h"><div><h2>🔔 Patient reminders · ✈️ Telegram</h2><p>Messages to pre-registered patients by the clinic's Telegram bot (free): their queue number, and when they are next in line. Each patient links once: they open the bot, tap Start and share their number. Patients' replies show in 💬 Messages. The server needs internet.</p></div></div>
@@ -8776,6 +9044,12 @@ function downloadQueueReport(xlsx, state, now) {
       case "preprintOpen": openPreprint(); break;
       case "procSlipsOpen": openPreprint(true); break;
       case "preregSlipsOpen": openPreprint(true, clinicOf(deskTab)); break;
+      case "cardPrintOpen": openCardPrint(cardBoxOf(el.dataset.box)); break;
+      case "cardPrintClose": cardPrint = null; renderCardPrint(); break;
+      case "cardPrintCloseBg": if (event.target === el) { cardPrint = null; renderCardPrint(); } break;
+      case "cardPrintGo": printCards(); break;
+      case "cardPrintAll": if (cardPrint) { cardPrint.numbers = `1-${cardCountOf(state.settings, cardPrint.box)}`; const n = $("#cp-nums"); if (n) n.value = cardPrint.numbers; renderCardPrintParts(); } break;
+      case "cardPrintColors": if (cardPrint) { const { [cardPrint.design]: _drop, ...rest } = cardPrint.colors ?? {}; cardPrint.colors = rest; cardPrintSave(); renderCardPrint(); } break;
       case "preprintClose": preprint = null; renderPreprint(); break;
       case "preprintCloseBg": if (event.target === el) { preprint = null; renderPreprint(); } break;
       case "preprintPrint": void printPreprint(); break;
