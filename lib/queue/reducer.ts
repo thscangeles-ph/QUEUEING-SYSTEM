@@ -771,7 +771,7 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
       if (prev.priority !== visit.priority) add("priority", { detail: visit.priority ? "on" : "off" });
       const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
       if (edited.length && !justRegistered) add("edited", { detail: edited.join(", ") });
-      if (prev.kind !== visit.kind && !justRegistered) add("edited", { detail: `Number ${arrivalLabel(prev)} → ${arrivalLabel(visit)}` });
+      if ((prev.kind !== visit.kind || prev.seq !== visit.seq) && !justRegistered) add("edited", { detail: `Number ${arrivalLabel(prev)} → ${arrivalLabel(visit)}` });
       // Only the ticks of who asked for what changed (the doctors' names did not).
       if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null)) add("edited", { detail: "Who requested what" });
       if (!prev.messagedAt && visit.messagedAt) add("messaged");
@@ -1164,6 +1164,16 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
           visit.kind = kind;
           visit.prefix = prefixOf(state.settings, kind);
         }
+      }
+      // Clinic 1–3: the desk gives the patient another number (e.g. their place on the doctor's list), if it is free. The place in line stays.
+      if (action.seq !== undefined && action.seq !== null && String(action.seq).trim() !== "" && Math.round(Number(action.seq)) !== visit.seq) {
+        const seq = Math.round(Number(action.seq));
+        if (!WALK_IN_OF[visit.kind] && !SCHEDULED_OF[visit.kind]) return fail("The number can be changed only for Clinic 1–3 patients.");
+        if (visit.expected) return fail("Change this after the patient arrives.");
+        if (!(seq >= 1 && seq <= 999)) return fail("Choose a queue number from 1 to 999.");
+        const group = numberGroup(visit.kind);
+        if (numberTaken(state, group, seq) || sharedGroups(group).some((item) => reservedSeqs(state, item).has(seq))) return fail(`${groupLabel(state.settings, group, seq)} is already given. Choose another number (the next free one is ${groupLabel(state.settings, group, nextNumber(state, group))}).`);
+        visit.seq = seq;
       }
       return { ok: true };
     }
