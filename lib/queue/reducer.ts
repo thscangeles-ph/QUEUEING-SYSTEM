@@ -185,6 +185,9 @@ const pad2 = (seq: number) => String(seq).padStart(2, "0");
 export const CLINIC_KINDS = ["P1", "P2", "P3", "P4"] as const;
 /** Clinic 1–3 patients pre-registered before they came: a separate numbering per clinic (PS1-01 …), so no two patients share a number. */
 export const PRESCHEDULED_KINDS = ["S1", "S2", "S3", "S4"] as const;
+/** Clinic 1–3: a pre-scheduled patient's walk-in kind (PS1 → CL1) and back. Their numbers run on together, so the number stays the same. */
+const WALK_IN_OF: Partial<Record<PatientKind, PatientKind>> = { S1: "P1", S2: "P2", S3: "P3" };
+const SCHEDULED_OF: Partial<Record<PatientKind, PatientKind>> = { P1: "S1", P2: "S2", P3: "S3" };
 /** The pre-scheduled kind of a clinic: P1 → S1. */
 export const prescheduledKind = (kind: PatientKind): PatientKind => (/^[PS][1-4]$/.test(kind) ? (`S${kind[1]}` as PatientKind) : kind);
 /** The numbering a kind uses: walk-in and scheduled share the regular numbers; HMO and each clinic count on their own. */
@@ -768,6 +771,7 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
       if (prev.priority !== visit.priority) add("priority", { detail: visit.priority ? "on" : "off" });
       const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
       if (edited.length && !justRegistered) add("edited", { detail: edited.join(", ") });
+      if (prev.kind !== visit.kind && !justRegistered) add("edited", { detail: `Number ${arrivalLabel(prev)} → ${arrivalLabel(visit)}` });
       // Only the ticks of who asked for what changed (the doctors' names did not).
       if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null)) add("edited", { detail: "Who requested what" });
       if (!prev.messagedAt && visit.messagedAt) add("messaged");
@@ -1151,6 +1155,15 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       else if (action.requestingPhysician !== undefined) {
         visit.requestingPhysician = clean(action.requestingPhysician, 80);
         delete visit.requestedBy;
+      }
+      // Walk-in or pre-scheduled chosen wrong (PS1-21 ↔ CL1-21): only the tag changes, the number and the place in line stay.
+      if (action.walkIn !== undefined) {
+        const kind = action.walkIn ? WALK_IN_OF[visit.kind] : SCHEDULED_OF[visit.kind];
+        if (kind) {
+          if (visit.expected) return fail("Change this after the patient arrives.");
+          visit.kind = kind;
+          visit.prefix = prefixOf(state.settings, kind);
+        }
       }
       return { ok: true };
     }

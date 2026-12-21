@@ -286,6 +286,7 @@ form.reg { display: grid; gap: 14px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--soft); padding: 4px; border-radius: 12px; }
 .seg button { border: 0; border-radius: 8px; padding: 8px; background: transparent; color: var(--muted); font-weight: 600; }
 .seg button.on { background: #fff; color: var(--brown); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.det-type label { display: flex; align-items: center; gap: 6px; justify-content: center; border-radius: 8px; padding: 8px; font-weight: 600; color: var(--muted); cursor: pointer; } .det-type label:has(input:checked) { background: #fff; color: var(--brown); box-shadow: 0 1px 2px rgba(0,0,0,.08); } .det-type input { accent-color: var(--primary); }
 .steps { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
 .steps li { display: flex; align-items: center; gap: 8px; border: 1px solid #e8dfce; background: #faf7f0; border-radius: 8px; padding: 5px 10px; font-size: 14px; }
 .steps li .n { color: var(--primary); font-weight: 700; }
@@ -1208,6 +1209,8 @@ const ticketLabel = (visit, station) => {
 };
 /** The number given on arrival, before registration: just 01 (walk-in or scheduled is chosen at registration), HMO-01 or CL1-01. */
 const arrivalLabel = (visit) => `${prefixOfVisit(visit)}${pad2(visit.seq)}`;
+const WALK_IN_OF = { S1: "P1", S2: "P2", S3: "P3" };
+const SCHEDULED_OF = { P1: "S1", P2: "S2", P3: "S3" };
 const kindOf = (kind) => (typeof kind === "string" && /^(S|H|[PS][1-4])$/.test(kind) ? kind : "W");
 /** Visits saved before arrival numbers existed have no `registered` flag; they were always registered. */
 const isRegistered = (visit) => visit.registered !== false;
@@ -1805,6 +1808,8 @@ function logChanges(before, after, now, by) {
             const edited = EDIT_FIELDS.filter(([key]) => (prev[key] ?? "") !== (visit[key] ?? "")).map(([, label]) => label);
             if (edited.length && !justRegistered)
                 add("edited", { detail: edited.join(", ") });
+            if (prev.kind !== visit.kind && !justRegistered)
+                add("edited", { detail: `Number ${arrivalLabel(prev)} → ${arrivalLabel(visit)}` });
             if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null))
                 add("edited", { detail: "Who requested what" });
             if (!prev.messagedAt && visit.messagedAt)
@@ -2249,6 +2254,15 @@ function run(state, action, now) {
             else if (action.requestingPhysician !== undefined) {
                 visit.requestingPhysician = clean(action.requestingPhysician, 80);
                 delete visit.requestedBy;
+            }
+            if (action.walkIn !== undefined) {
+                const kind = action.walkIn ? WALK_IN_OF[visit.kind] : SCHEDULED_OF[visit.kind];
+                if (kind) {
+                    if (visit.expected)
+                        return fail("Change this after the patient arrives.");
+                    visit.kind = kind;
+                    visit.prefix = prefixOf(state.settings, kind);
+                }
             }
             return { ok: true };
         }
@@ -2769,7 +2783,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-21.1";
+const BOARD_VERSION = "2026-12-21.2";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -7015,6 +7029,17 @@ function downloadQueueReport(xlsx, state, now) {
   /** What is sent to the server: the doctors typed, in order, with their ticks (only kept for two or more). */
   const docsPayload = (docs) => docs.map((d) => ({ name: d.name.trim(), items: d.items })).filter((d) => d.name);
 
+  /** Clinic 1–3 patient who has arrived: walk-in (CL1-21) or pre-scheduled (PS1-21), chosen wrong at the desk. */
+  function numberTypeOptions(v) {
+    const other = WALK_IN_OF[v.kind] || SCHEDULED_OF[v.kind];
+    if (!other || v.expected) return "";
+    const walkIn = Boolean(SCHEDULED_OF[v.kind]);
+    const label = (kind) => `${prefixOf(state.settings, kind)}${pad2(v.seq)}`;
+    const [wk, sk] = walkIn ? [v.kind, other] : [other, v.kind];
+    return `<div class="field">🎫 Number type<em>Chosen wrong? Only the letters change: the number and the place in line stay the same</em><div class="seg det-type" role="radiogroup">
+      <label><input type="radio" name="det-type" value="walk"${walkIn ? " checked" : ""}> Walk-in · <b class="mono">${esc(label(wk))}</b></label>
+      <label><input type="radio" name="det-type" value="sched"${walkIn ? "" : " checked"}> Pre-scheduled · <b class="mono">${esc(label(sk))}</b></label></div></div>`;
+  }
   function openDetailsEditor(id) {
     const box = $("#details-editor");
     const v = state.visits.find((x) => x.id === id && !x.cancelled);
@@ -7033,6 +7058,7 @@ function downloadQueueReport(xlsx, state, now) {
           <input type="number" id="det-bday-year" inputmode="numeric" min="1900" max="${state.day.slice(0, 4)}" placeholder="Year" aria-label="Year of birth" value="${by || ""}">
           <label class="age-box">Age<input type="number" id="det-age" inputmode="numeric" min="0" max="130" placeholder="—" aria-label="Age" value="${v.age ?? ""}"${v.birthDate ? " readonly" : ""}></label>
         </div></div>
+        ${numberTypeOptions(v)}
         <div class="field">🩺 Requesting physician<em>Optional · two or more doctors? ＋ Add another, then tick what each one asked for</em><div class="docs" id="det-docs"></div></div>
         <p class="yt-hint err" id="det-error" role="alert"></p>
         <div class="set-foot"><button type="button" class="btn ghost" data-act="closeDetails">Cancel</button><button class="btn" type="submit">💾 Save details</button></div>
@@ -7054,7 +7080,8 @@ function downloadQueueReport(xlsx, state, now) {
       const partly = [$("#det-bday-day").value, $("#det-bday-month").value, $("#det-bday-year").value.trim()].filter(Boolean).length;
       if (partly && !birth()) { error.textContent = "Choose the day, month and year of the birthday, or clear all three."; return; }
       const ageText = $("#det-age").value.trim();
-      const r = await dispatch({ type: "updateVisit", visitId: id, name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: docsPayload(detDocs).map((d) => d.name).join(", "), requestedBy: docsPayload(detDocs) }, `Details of ${currentLabel(v)} saved.`);
+      const typeInput = document.querySelector('#details-form input[name="det-type"]:checked');
+      const r = await dispatch({ type: "updateVisit", visitId: id, ...(typeInput ? { walkIn: typeInput.value === "walk" } : {}), name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: docsPayload(detDocs).map((d) => d.name).join(", "), requestedBy: docsPayload(detDocs) }, `Details of ${currentLabel(v)} saved.`);
       if (!r.ok) { error.textContent = r.error; return; }
       closeDetailsEditor();
     });
