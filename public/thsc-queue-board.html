@@ -53,6 +53,7 @@ button { cursor: pointer; }
 .btn.danger { background: #fff; color: #b4233c; border-color: #efb5bf; }
 .card-reset { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f1; }
 .card-reset small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.restore-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 18px; padding: 10px 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); } .restore-bar small { display: block; color: var(--ink); font-size: 12.5px; margin-top: 2px; } .restore-bar.off small { color: var(--muted); }
 input[type=text], input[type=tel], input[type=number], input[type=search], input[type=password], select { min-height: 40px; border: 1px solid #d8c79f; border-radius: 8px; background: #fff; padding: 0 10px; width: 100%; }
 input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(216,163,33,.45); outline-offset: 1px; }
 label.field, div.field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #514838; }
@@ -2567,6 +2568,17 @@ function run(state, action, now) {
             visit.cancelled = true;
             return { ok: true };
         }
+        case "restore": {
+            const visit = state.visits.find((item) => item.id === action.visitId);
+            if (!visit)
+                return fail("Only today's patients can be brought back. This visit is no longer on today's board.");
+            if (!visit.cancelled)
+                return fail("That patient is not cancelled.");
+            if (visit.clearedAt)
+                return fail("That clinic was already cleared for another doctor. Register the patient again.");
+            visit.cancelled = false;
+            return { ok: true };
+        }
         case "updateSettings": {
             const settings = sanitizeSettings(action.settings);
             if (typeof settings === "string")
@@ -2757,7 +2769,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-20.3";
+const BOARD_VERSION = "2026-12-21.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -4596,7 +4608,7 @@ function downloadQueueReport(xlsx, state, now) {
     called: ["📢", "Called", "call"], recalled: ["📢", "Called again", "call"], calledback: ["📢", "Called back", "call"], missed: ["⚠", "Did not respond", "warn"],
     uncalled: ["↩", "Call undone: back to waiting"], requeued: ["↩", "Back in line"], done: ["✓", "Done", "done"], backtoline: ["↩", "Done undone: back to line", "warn"],
     added: ["➕", "Service added"], removed: ["➖", "Service removed", "warn"], charged: ["💳", "Charged", "pay"], uncharged: ["↩", "Charge unticked", "warn"],
-    cancelled: ["✕", "Cancelled / removed", "warn"], restored: ["↩", "Restored"], cleared: ["🧹", "Clinic cleared for another doctor"],
+    cancelled: ["✕", "Cancelled / removed", "warn"], restored: ["↩", "Brought back to the line"], cleared: ["🧹", "Clinic cleared for another doctor"],
   };
   /** The visit's activity: the saved log, plus the saved service times for what happened before the log started. */
   function visitTimeline(v) {
@@ -4629,6 +4641,8 @@ function downloadQueueReport(xlsx, state, now) {
         return `<li class="${kind ? `k-${kind}` : ""}${e.saved ? " saved" : ""}"><span class="tl-t">${esc(histTime(e.at))}</span><span class="tl-i">${icon}</span><div class="tl-b"><b>${esc(words)}</b>${e.station ? ` · ${where(e.station)}` : ""}${detail}${e.to ? ` <span class="to">→ ${esc(stationName(state, e.to))}</span>` : ""}${charges}${e.by ? `<span class="by">👤 ${esc(e.by)}</span>` : ""}${e.note ? `<span class="nt">📝 ${esc(e.note)}</span>` : ""}</div></li>`;
       }).join("")}</ol></div>`;
   }
+  /** A cancelled patient of today who can be brought back (Restore). */
+  const restorable = (v, day) => Boolean(v.cancelled) && day === state.day && state.visits.some((x) => x.id === v.id && x.cancelled && !x.clearedAt);
   async function openHistoryVisit(day, id) {
     const box = $("#hist-visit");
     const body = await historyRequest({ day, id });
@@ -4637,6 +4651,7 @@ function downloadQueueReport(xlsx, state, now) {
     const facts = [["Date", histDate(day)], ["Queue number", arrivalLabel(v)], ["Type", kindLabel(v.kind)], ["Cellphone", v.mobile], ["Birthday", v.birthDate ? formatBirthday(v.birthDate) : ""], ["Age", v.age ?? ""], ["Requesting physician", v.requestingPhysician], ["HMO", [v.hmo, v.loa ? `LOA ${v.loa}` : ""].filter(Boolean).join(" · ")], ["Appointment", v.appointment ? appointmentText(v.appointment) : ""], ["Arrived", histTime(v.createdAt)], ["Registered", histTime(v.registeredAt)], ["Notes", v.notes]].filter(([, value]) => value !== "" && value !== null && value !== undefined);
     box.innerHTML = `<div class="modal-bg" data-act="histCloseBg"><section class="panel modal" style="width:min(820px,100%)" role="dialog" aria-label="Visit">
       <div class="panel-h"><div><h2>${esc(arrivalLabel(v))} · ${esc(v.name || "—")}</h2><p>${esc(histDate(day))}</p></div><button class="btn sm ghost" data-act="histClose">Close</button></div>
+      ${restorable(v, day) ? `<div class="restore-bar"><div><b>✕ This patient was cancelled.</b><small>Cancelled by mistake? Bring the patient back to the line with the same queue number, ${esc(arrivalLabel(v))}.</small></div><button type="button" class="btn sm" data-act="histRestore" data-id="${esc(v.id)}" data-day="${esc(day)}">↩ Bring back to the line</button></div>` : v.cancelled ? `<div class="restore-bar off"><div><b>✕ This patient was cancelled.</b><small>${day === state.day ? "This clinic was already cleared for another doctor, so the patient cannot be brought back. Register the patient again." : "Only today's patients can be brought back. Register the patient again if they are still here."}</small></div></div>` : ""}
       <div class="panel-b" style="display:grid;gap:14px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;font-size:14px">${facts.map(([label, value]) => `<div><small style="color:var(--muted);font-weight:600">${esc(label)}</small><br>${esc(String(value))}</div>`).join("")}</div>
         <div class="hist-table"><table><thead><tr><th>Service</th><th>Status</th><th>In line</th><th>Called</th><th>Done</th><th>Charges</th></tr></thead><tbody>${v.steps.map((st) => `<tr style="cursor:default"><td><b class="mono">${esc(st.station)}</b> ${esc(stationName(state, st.station))}${requestNote(v, st)}</td><td><span class="pill st-${esc(st.status === "done" ? "completed" : st.status)}">${esc(st.status === "done" ? "Done" : STATUS_LABEL[st.status] ?? st.status)}</span></td><td>${esc(histTime(st.queuedAt))}</td><td>${esc(histTime(st.calledAt))}${st.calls > 1 ? ` (${st.calls}×)` : ""}</td><td>${esc(histTime(st.doneAt))}</td><td>${esc(st.billing ? [st.billing.fee === "pf" ? "Professional fee" : "", ...st.billing.items].filter(Boolean).join(", ") : "")}${st.billing?.note ? `<div style="margin-top:4px;background:#fff7d6;border-left:4px solid #f5b301;border-radius:6px;padding:4px 8px;min-width:200px"><b>📝 Note to the Cashier</b>${st.doneAt ? ` <small style="color:var(--muted);white-space:nowrap">· sent ${esc(histTime(st.doneAt))}</small>` : ""}<div style="white-space:pre-wrap">${esc(st.billing.note)}</div></div>` : ""}</td></tr>`).join("") || `<tr><td colspan="6">No services (not registered).</td></tr>`}</tbody></table></div>
@@ -8756,6 +8771,12 @@ function downloadQueueReport(xlsx, state, now) {
       case "histRange": $("#hist-from").value = el.dataset.from; $("#hist-to").value = el.dataset.to; void loadHistory(); break;
       case "histVisit": void openHistoryVisit(el.dataset.day, el.dataset.id); break;
       case "histClose": $("#hist-visit").innerHTML = ""; break;
+      case "histRestore": {
+        const v = state.visits.find((x) => x.id === id);
+        if (!v || !confirm(`Bring ${currentLabel(v)}${v.name ? ` (${v.name})` : ""} back to the line?\n\nThe patient keeps the same queue number and goes back to the same place in line.`)) break;
+        void dispatch({ type: "restore", visitId: id }, `${currentLabel(v)} is back in the line.`).then((r) => { if (r?.ok !== false) { void openHistoryVisit(el.dataset.day, id); void loadHistory(); } });
+        break;
+      }
       case "histCloseBg": if (event.target === el) $("#hist-visit").innerHTML = ""; break;
       case "histExcel": void downloadHistory(); break;
       case "openMessages": msgOpen = true; msgChat = (inbox?.chats.find((chat) => chat.unread) ?? inbox?.chats[0])?.chatId ?? null; renderMessages(true); $("#msg-text")?.focus(); break;

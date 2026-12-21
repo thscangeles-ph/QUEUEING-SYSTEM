@@ -401,6 +401,8 @@ export type QueueAction =
   /** dropDone: finished services to delete (positions among the finished ones), only a repeat of another finished service. */
   | { type: "setRoute"; visitId: string; stations: string[]; procedures?: Record<string, string[]>; dropDone?: number[] }
   | { type: "cancel"; visitId: string }
+  /** A patient cancelled by mistake goes back to where they were, with the same queue number (today's patients only). */
+  | { type: "restore"; visitId: string }
   /** configPin is the configuration PIN; the front desk's TV sound control may change only the video's sound without it. */
   | { type: "updateSettings"; settings: Settings; configPin?: string }
   | { type: "resetDay"; configPin?: string }

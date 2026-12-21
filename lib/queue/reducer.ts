@@ -1410,6 +1410,15 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       visit.cancelled = true;
       return { ok: true };
     }
+    case "restore": {
+      const visit = state.visits.find((item) => item.id === action.visitId);
+      if (!visit) return fail("Only today's patients can be brought back. This visit is no longer on today's board.");
+      if (!visit.cancelled) return fail("That patient is not cancelled.");
+      if (visit.clearedAt) return fail("That clinic was already cleared for another doctor. Register the patient again.");
+      // The queue number was kept (a cancelled patient's number is not given again), so the patient comes back with it, in the same place in each line.
+      visit.cancelled = false;
+      return { ok: true };
+    }
     case "updateSettings": {
       const settings = sanitizeSettings(action.settings, state.settings);
       if (typeof settings === "string") return fail(settings);
