@@ -1141,6 +1141,9 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
         visit.smsErrorAt = null;
       }
       if (action.notes !== undefined) visit.notes = clean(action.notes, 200);
+      // HMO patients: the HMO company and LOA / approval number typed wrong or brought later.
+      if (visit.kind === "H" && action.hmo !== undefined) visit.hmo = clean(action.hmo, 60);
+      if (visit.kind === "H" && action.loa !== undefined) visit.loa = clean(action.loa, 40);
       if (action.priority !== undefined) visit.priority = Boolean(action.priority);
       if (action.newPatient !== undefined) visit.newPatient = Boolean(action.newPatient);
       if (action.birthDate !== undefined) {

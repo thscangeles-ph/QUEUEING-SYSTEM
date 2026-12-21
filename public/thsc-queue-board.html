@@ -286,7 +286,7 @@ form.reg { display: grid; gap: 14px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--soft); padding: 4px; border-radius: 12px; }
 .seg button { border: 0; border-radius: 8px; padding: 8px; background: transparent; color: var(--muted); font-weight: 600; }
 .seg button.on { background: #fff; color: var(--brown); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.det-type label { display: flex; align-items: center; gap: 6px; justify-content: center; border-radius: 8px; padding: 8px; font-weight: 600; color: var(--muted); cursor: pointer; } .det-type label:has(input:checked) { background: #fff; color: var(--brown); box-shadow: 0 1px 2px rgba(0,0,0,.08); } .det-type input { accent-color: var(--primary); } .det-num { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: end; } .det-seq { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: var(--muted); } .det-seq input { font: inherit; font-size: 18px; font-weight: 800; text-align: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-top: 2px; } .det-seq-hint { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.det-type label { display: flex; align-items: center; gap: 6px; justify-content: center; border-radius: 8px; padding: 8px; font-weight: 600; color: var(--muted); cursor: pointer; } .det-type label:has(input:checked) { background: #fff; color: var(--brown); box-shadow: 0 1px 2px rgba(0,0,0,.08); } .det-type input { accent-color: var(--primary); } .det-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .det-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .det-checks label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff; cursor: pointer; } .det-checks small { display: block; color: var(--muted); font-size: 12px; } .det-checks input { accent-color: var(--primary); width: 18px; height: 18px; } #det-notes { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; } .det-num { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: end; } .det-seq { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: var(--muted); } .det-seq input { font: inherit; font-size: 18px; font-weight: 800; text-align: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-top: 2px; } .det-seq-hint { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .steps { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
 .steps li { display: flex; align-items: center; gap: 8px; border: 1px solid #e8dfce; background: #faf7f0; border-radius: 8px; padding: 5px 10px; font-size: 14px; }
 .steps li .n { color: var(--primary); font-weight: 700; }
@@ -2236,6 +2236,10 @@ function run(state, action, now) {
             }
             if (action.notes !== undefined)
                 visit.notes = clean(action.notes, 200);
+            if (visit.kind === "H" && action.hmo !== undefined)
+                visit.hmo = clean(action.hmo, 60);
+            if (visit.kind === "H" && action.loa !== undefined)
+                visit.loa = clean(action.loa, 40);
             if (action.priority !== undefined)
                 visit.priority = Boolean(action.priority);
             if (action.newPatient !== undefined)
@@ -2796,7 +2800,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-21.3";
+const BOARD_VERSION = "2026-12-21.4";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -5946,7 +5950,7 @@ function downloadQueueReport(xlsx, state, now) {
       const live = status === "waiting" || status === "called";
       return `<tr class="${v.cancelled ? "cancelled" : ""}">
         <td><span class="q mono${v.priority ? " prio" : ""}"${v.priority ? ` title="Priority lane"` : ""}>${esc(currentLabel(v))}</span><small>${v.expected ? `Pre-registered${v.appointment ? ` · 🕘 ${esc(v.appointment)}` : ""}` : `Arrived ${formatTime(v.createdAt)}`}</small></td>
-        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${chatTag(v)}${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday or requesting physician">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
+        <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${chatTag(v)}${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday, cellphone, physician and other details">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
         <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
         <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${(v.timed ?? []).map((t) => `<span class="tag timed" title="Timed test: back to ${esc(stationName(state, t.station))} at ${formatTime(t.readyAt)}">⏱ ${esc(t.station)} ${formatTime(t.readyAt)}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
@@ -7065,7 +7069,7 @@ function downloadQueueReport(xlsx, state, now) {
     const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     const detDocs = visitDoctors(v).map((d) => ({ name: d.name, items: [...d.items] }));
     box.innerHTML = `<div class="modal-bg" data-act="closeDetailsBg"><section class="panel modal" style="width:min(600px,100%)" role="dialog" aria-label="Edit patient details">
-      <div class="panel-h"><div><h2>✎ Edit details · <span class="mono">${esc(currentLabel(v))}</span></h2><p>Fix a name, birthday or physician typed wrong${numberTypeOptions(v) ? ", or the queue number" : ""}. The patient's place in line stays the same.</p></div></div>
+      <div class="panel-h"><div><h2>✎ Edit details · <span class="mono">${esc(currentLabel(v))}</span></h2><p>Fix anything typed wrong at registration${numberTypeOptions(v) ? ", even the queue number" : ""}. The patient's place in line stays the same.</p></div></div>
       <form class="panel-b" id="details-form" style="display:grid;gap:12px">
         <label class="field">Patient name<input type="text" id="det-name" maxlength="80" value="${esc(v.name)}" autocomplete="off" required></label>
         <div class="field bday-field">Birthday<em>Optional — the age is filled in from it</em><div class="bday-row">
@@ -7074,8 +7078,13 @@ function downloadQueueReport(xlsx, state, now) {
           <input type="number" id="det-bday-year" inputmode="numeric" min="1900" max="${state.day.slice(0, 4)}" placeholder="Year" aria-label="Year of birth" value="${by || ""}">
           <label class="age-box">Age<input type="number" id="det-age" inputmode="numeric" min="0" max="130" placeholder="—" aria-label="Age" value="${v.age ?? ""}"${v.birthDate ? " readonly" : ""}></label>
         </div></div>
+        <label class="field">Mobile number<em>Optional — for Telegram reminders and the queue message</em><input type="tel" id="det-mobile" inputmode="tel" maxlength="20" placeholder="0917 123 4567" value="${esc(v.mobile || "")}" autocomplete="off"></label>
+        ${v.kind === "H" ? `<div class="det-two"><label class="field">HMO company<input type="text" id="det-hmo" list="det-hmo-list" maxlength="60" placeholder="e.g. Maxicare" value="${esc(v.hmo || "")}" autocomplete="off"><datalist id="det-hmo-list">${HMO_COMPANIES.map((name) => `<option value="${esc(name)}">`).join("")}</datalist></label>
+        <label class="field">LOA / approval number<em>Optional</em><input type="text" id="det-loa" maxlength="40" value="${esc(v.loa || "")}" autocomplete="off"></label></div>` : ""}
         ${numberTypeOptions(v)}
         <div class="field">🩺 Requesting physician<em>Optional · two or more doctors? ＋ Add another, then tick what each one asked for</em><div class="docs" id="det-docs"></div></div>
+        <label class="field">Notes for staff<em>Optional — seen by the stations, not on the TV</em><textarea id="det-notes" rows="2" maxlength="200">${esc(v.notes || "")}</textarea></label>
+        <div class="det-checks"><label><input type="checkbox" id="det-new"${v.newPatient ? " checked" : ""}> <span><b>New patient</b><small>First visit to THSC</small></span></label><label><input type="checkbox" id="det-prio"${v.priority ? " checked" : ""}> <span><b>Priority lane</b><small>Senior, PWD, pregnant</small></span></label></div>
         <p class="yt-hint err" id="det-error" role="alert"></p>
         <div class="set-foot"><button type="button" class="btn ghost" data-act="closeDetails">Cancel</button><button class="btn" type="submit">💾 Save details</button></div>
       </form></section></div>`;
@@ -7104,7 +7113,7 @@ function downloadQueueReport(xlsx, state, now) {
       const typeInput = document.querySelector('#details-form input[name="det-type"]:checked');
       const seqInput = $("#det-seq");
       if (seqInput && seqInput.value.trim() === "") { error.textContent = "Type the queue number."; return; }
-      const r = await dispatch({ type: "updateVisit", visitId: id, ...(typeInput ? { walkIn: typeInput.value === "walk" } : {}), ...(seqInput && seqInput.value !== seqInput.dataset.was ? { seq: Number(seqInput.value) } : {}), name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: docsPayload(detDocs).map((d) => d.name).join(", "), requestedBy: docsPayload(detDocs) }, `Details of ${currentLabel(v)} saved.`);
+      const r = await dispatch({ type: "updateVisit", visitId: id, ...(typeInput ? { walkIn: typeInput.value === "walk" } : {}), ...(seqInput && seqInput.value !== seqInput.dataset.was ? { seq: Number(seqInput.value) } : {}), mobile: $("#det-mobile").value.trim(), notes: $("#det-notes").value.trim(), newPatient: $("#det-new").checked, ...($("#det-prio").checked !== Boolean(v.priority) ? { priority: $("#det-prio").checked } : {}), ...($("#det-hmo") ? { hmo: $("#det-hmo").value.trim(), loa: $("#det-loa").value.trim() } : {}), name, birthDate: birth(), age: birth() || ageText === "" ? null : Number(ageText), requestingPhysician: docsPayload(detDocs).map((d) => d.name).join(", "), requestedBy: docsPayload(detDocs) }, `Details of ${currentLabel(v)} saved.`);
       if (!r.ok) { error.textContent = r.error; return; }
       closeDetailsEditor();
     });

@@ -375,7 +375,7 @@ export type QueueAction =
   | { type: "verify"; visitId: string }
   /** Fix a patient's details after registration (name, cellphone, birthday or age, requesting physician …). */
   | { type: "savePhysician"; name: string }
-  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string; requestedBy?: PhysicianRequest[]; walkIn?: boolean; seq?: number }
+  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string; requestedBy?: PhysicianRequest[]; walkIn?: boolean; seq?: number; hmo?: string; loa?: string }
   | { type: "markMessaged"; visitId: string }
   /** Records an SMS sent (or not sent, with why) to a patient by the clinic server. */
   | { type: "smsResult"; visitId: string; kind: "assigned" | "issued" | "next" | "turn" | "vitals" | "thanks"; station?: string; ok: boolean; error?: string }
