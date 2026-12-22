@@ -132,6 +132,8 @@ export type Visit = {
   purposes?: string[];
   /** When the one-time queue message was sent to the patient. */
   messagedAt: number | null;
+  /** 📢 Last time the patient (or their companion) was paged on the TV. */
+  pagedAt?: number;
   /** Telegram reminders to the patient: when the "number assigned", the last "next in line" and the last "your turn" reminders were sent, and for which station. */
   smsAssignedAt?: number | null;
   smsNextAt?: number | null;
@@ -313,7 +315,39 @@ export type QueueState = {
   nextCard?: number;
   /** The next HMO laminated card to call (1 … hmoCardCount, then 1 again). */
   nextHmoCard?: number;
+  /** 📢 The notice on the lobby TV now (paging a vehicle owner, a patient …); one at a time. */
+  notice?: TvNotice | null;
 };
+
+export type TvNoticeKind = "vehicle" | "patient" | "companion" | "other";
+/** 📢 A notice flashed on the lobby TV: big for 20 seconds (chimed and read out), then a banner until it ends. */
+export type TvNotice = {
+  id: string;
+  kind: TvNoticeKind;
+  /** Vehicle owner: the plate number (ABC 1234) and the vehicle (white Toyota Vios). */
+  plate?: string;
+  vehicle?: string;
+  /** A ready-made reason (NOTICE_REASONS) or the staff's own words. */
+  reason?: string;
+  reasonText?: string;
+  /** Patient or companion: the visit and its queue number. The TV shows and says the number only, never the name. */
+  visitId?: string;
+  number?: string;
+  /** Other message: a title and the message. */
+  title?: string;
+  message?: string;
+  /** Where to go: parking area, front desk … */
+  place: string;
+  /** How many times it is read out, each time it is sent or said again (1–3). */
+  times: number;
+  at: number;
+  /** When it was sent or last said again. */
+  shownAt: number;
+  /** When it leaves the TV; null: until stopped. */
+  until: number | null;
+  by?: string;
+};
+export type TvNoticeInput = Partial<Pick<TvNotice, "kind" | "plate" | "vehicle" | "reason" | "reasonText" | "visitId" | "title" | "message" | "place" | "times">> & { minutes?: number };
 
 export type VisitInput = {
   kind: PatientKind;
@@ -375,7 +409,7 @@ export type QueueAction =
   | { type: "verify"; visitId: string }
   /** Fix a patient's details after registration (name, cellphone, birthday or age, requesting physician …). */
   | { type: "savePhysician"; name: string }
-  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string; requestedBy?: PhysicianRequest[]; walkIn?: boolean; seq?: number }
+  | { type: "updateVisit"; visitId: string; name?: string; mobile?: string; notes?: string; priority?: boolean; newPatient?: boolean; birthDate?: string; age?: number | null; requestingPhysician?: string; requestedBy?: PhysicianRequest[]; walkIn?: boolean; seq?: number; hmo?: string; loa?: string }
   | { type: "markMessaged"; visitId: string }
   /** Records an SMS sent (or not sent, with why) to a patient by the clinic server. */
   | { type: "smsResult"; visitId: string; kind: "assigned" | "issued" | "next" | "turn" | "vitals" | "thanks"; station?: string; ok: boolean; error?: string }
@@ -395,6 +429,10 @@ export type QueueAction =
   | { type: "callBack"; station: string; visitId: string }
   | { type: "backToLine"; station: string; visitId: string }
   | { type: "tvStatus"; sound: boolean }
+  /** 📢 Flash a notice on the lobby TV (replaces the one there); say it again; take it off the TV. */
+  | { type: "tvNotice"; notice: TvNoticeInput }
+  | { type: "tvNoticeAgain" }
+  | { type: "tvNoticeStop" }
   | { type: "requeue"; visitId: string }
   /** Replaces the services still to come; finished services and the one being served now stay as they are. */
   /** procedures: for stations with a procedure list (e.g. X-ray), what to do there, by station code. */

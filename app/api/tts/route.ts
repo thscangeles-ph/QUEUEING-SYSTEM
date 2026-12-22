@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { announcementSpeech } from "@/lib/queue/format";
+import { noticeActive, noticeSpeech } from "@/lib/queue/notice";
 import { getBackend, isClinicServer } from "@/lib/queue/server-store";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,7 @@ export function OPTIONS() {
 
 /**
  * GET /api/tts?id=<call id>: the call read out as a WAV sound, made by the Windows clinic server.
+ * GET /api/tts?notice=<notice id>: the 📢 TV notice on the board now, read out.
  * GET /api/tts?test=1: a fixed test sentence, for System configuration's "Test the server voice".
  */
 export async function GET(request: Request) {
@@ -80,6 +82,12 @@ export async function GET(request: Request) {
   if (params.get("test")) {
     key = `test|${language}`;
     lines = announcementSpeech({ id: "test", at: Date.now(), kind: "ticket", label: "07-C1-W", station: "C1", destination: "Consultation 1" }, language);
+  } else if (params.get("notice")) {
+    const id = params.get("notice") ?? "";
+    const notice = state.notice;
+    if (!noticeActive(notice, Date.now()) || notice.id !== id) return json({ ok: false, error: "That notice is not on the TV now." }, 404);
+    key = `notice|${id}|${language}`;
+    lines = noticeSpeech(notice, language);
   } else {
     const id = params.get("id") ?? "";
     const item = state.announcements.find((entry) => entry.id === id);
