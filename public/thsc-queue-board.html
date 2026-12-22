@@ -720,6 +720,70 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
 .prereg-row .acts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .sms-edit { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } .sms-edit input { min-height: 32px; width: 160px; flex: none; }
 .yt-hint { font-size: 12px; font-weight: 600; margin: 0; } .yt-hint.ok { color: var(--ok); } .yt-hint.err { color: #b4233c; }
+/* 📢 TV notice: big on the TV for 20 seconds, then a banner under the header */
+@keyframes nflash { 0%,100% { box-shadow: 0 0 0 .5vw #ff4d5e, 0 0 4vw rgba(255,77,94,.55); } 50% { box-shadow: 0 0 0 .5vw #ffd45e, 0 0 6vw rgba(255,212,94,.65); } }
+@keyframes nblink { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+.sound-btn { z-index: 60; }
+.ntc { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 45; display: grid; place-items: center; text-align: center; background: rgba(40,6,12,.88); }
+.ntc .ntc-card { width: 86vw; max-height: 92vh; overflow: hidden; border-radius: 2vw; padding: 3.2vh 3vw 3.6vh; background: #7a1426; color: #fff; border: .35vw solid #ffd45e; animation: nflash 1.2s ease-in-out infinite; }
+.ntc .k { font-size: 1.7vw; letter-spacing: .25em; font-weight: 800; text-transform: uppercase; margin: 0; color: #ffd45e; }
+.ntc .k i, .nbar .k i, .ntc-strip .k i { font-style: normal; display: inline-block; width: 1.2vw; height: 1.2vw; border-radius: 50%; background: currentColor; margin-right: .8vw; vertical-align: .1vw; animation: nblink 1s infinite; }
+.ntc .ic { font-size: 6vw; line-height: 1; margin: 1.8vh 0 0; }
+.ntc h1 { font-size: 3.6vw; margin: 1.2vh 0 0; font-weight: 800; line-height: 1.1; color: #fff; }
+.ntc .plate { display: inline-block; margin: 2.2vh 0 0; background: #fff; color: #111; border: .45vw solid #111; border-radius: 1vw; padding: .4vh 3vw; font: 800 8.5vw/1.05 var(--mono, ui-monospace, Consolas, monospace); letter-spacing: .06em; box-shadow: 0 .6vw 0 rgba(0,0,0,.35); white-space: nowrap; }
+.ntc .bignum { display: inline-block; margin: 2vh 0 0; font: 800 10vw/1 var(--mono, ui-monospace, Consolas, monospace); white-space: nowrap; }
+.ntc .what { font-size: 2.3vw; font-weight: 600; margin: 1.8vh 0 0; }
+.ntc .what.msg { font-size: 3.2vw; line-height: 1.25; margin-top: 2.5vh; }
+.ntc .go { font-size: 2.5vw; font-weight: 700; margin: 2vh 0 0; }
+.ntc .go b, .nbar .g b { display: inline-block; padding: .2em .7em; border-radius: .4em; margin-left: .3em; background: #ffd45e; color: #3a0a12; }
+.ntc .fil { font-size: 1.8vw; margin: 2vh auto 0; max-width: 70vw; font-style: italic; opacity: .85; }
+.nbar { position: relative; z-index: 5; display: flex; align-items: center; gap: 1.4vw; margin: .8vh 1.2vw 0; padding: 1.2vh 1.6vw; border-radius: 1vw; background: #7a1426; color: #fff; font-weight: 600; font-size: 1.6vw; border: .2vw solid #ffd45e; animation: nflash 1.2s ease-in-out infinite; min-width: 0; }
+.nbar .k { color: #ffd45e; font-weight: 800; letter-spacing: .15em; font-size: 1.2vw; white-space: nowrap; }
+.nbar .k i { width: .9vw; height: .9vw; margin-right: .6vw; }
+.nbar .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nbar .p { background: #fff; color: #111; border-radius: .4vw; padding: 0 .7vw; font: 800 1.7vw var(--mono, ui-monospace, Consolas, monospace); }
+.nbar .g { margin-left: auto; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .ntc .ntc-card, .nbar { animation: none; } }
+/* 📢 TV notice: staff button, the strip while it is on the TV, and the window to send one */
+.ntc-badge { background: #7a1426 !important; color: #fff !important; border: 0; font-weight: 700; cursor: pointer; }
+.ntc-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #7a1426; color: #fff; border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
+.ntc-strip .k { color: #ffd45e; font-weight: 800; letter-spacing: .08em; font-size: 12px; white-space: nowrap; }
+.ntc-strip .k i { width: 9px; height: 9px; margin-right: 6px; vertical-align: 0; }
+.ntc-strip .p { background: #fff; color: #111; border-radius: 5px; padding: 0 6px; font-weight: 800; font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.ntc-strip .left { margin-left: auto; color: #ffd9de; font-size: 13px; }
+.ntc-strip button { background: #fff; color: #7a1426; border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.ntc-strip button.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.45); }
+.nm { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; }
+@media (max-width: 860px) { .nm { grid-template-columns: 1fr; } }
+.nm-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+.nm-kinds button { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 6px; font-weight: 700; font-size: 13px; color: var(--ink); cursor: pointer; }
+.nm-kinds button span { display: block; font-size: 22px; margin-bottom: 2px; }
+.nm-kinds button.on { background: #7a1426; border-color: #7a1426; color: #fff; }
+.nm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nm-lbl { display: block; font-weight: 700; font-size: 13px; margin: 12px 0 6px; }
+.nm-lbl em { font-weight: 400; color: var(--muted); font-style: normal; }
+.nm-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.nm-seg button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.nm-seg button.on { background: var(--brown); color: #f0c864; border-color: var(--brown); }
+.nm input[type=text], .nm select, .nm textarea { width: 100%; }
+#nf-plate { font-family: var(--mono, ui-monospace, Consolas, monospace); font-weight: 800; font-size: 18px; text-transform: uppercase; }
+.nm-pv { background: #1f1a12; border-radius: 12px; padding: 10px; align-self: start; }
+.nm-pv .t { color: #cbbd9c; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 6px; }
+.nm-mini { aspect-ratio: 16/9; border-radius: 8px; background: rgba(40,6,12,.9); display: grid; place-items: center; overflow: hidden; }
+.nm-mini .c { width: 90%; background: #7a1426; color: #fff; border: 3px solid #ffd45e; border-radius: 10px; padding: 8px; text-align: center; }
+.nm-mini .c .k { color: #ffd45e; font-size: 8px; letter-spacing: .2em; font-weight: 800; }
+.nm-mini .c h4 { margin: 3px 0 0; font-size: 12px; color: #fff; }
+.nm-mini .c .pl { display: inline-block; background: #fff; color: #111; border: 2px solid #111; border-radius: 5px; font: 800 24px/1.1 var(--mono, ui-monospace, Consolas, monospace); padding: 0 10px; margin-top: 5px; }
+.nm-mini .c .bn { display: inline-block; font: 800 30px/1.05 var(--mono, ui-monospace, Consolas, monospace); margin-top: 3px; }
+.nm-mini .c .w { font-size: 10px; margin-top: 4px; } .nm-mini .c .w.msg { font-size: 12px; }
+.nm-mini .c .g { font-size: 10px; font-weight: 700; margin-top: 4px; } .nm-mini .c .g b { background: #ffd45e; color: #3a0a12; border-radius: 3px; padding: 0 4px; }
+.nm-say { background: #2f281c; color: #f4e8c7; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 8px; line-height: 1.45; }
+.nm-say b { color: #f0c864; } .nm-say p { margin: 4px 0 0; }
+.nm-note { font-size: 12px; color: #cbbd9c; margin: 8px 2px 0; line-height: 1.45; }
+.nm-err { color: var(--bad); font-weight: 600; font-size: 13px; min-height: 18px; margin-top: 8px; }
+.nm-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.nm-send { background: #7a1426; color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 800; font-size: 15px; cursor: pointer; }
+.nm-send:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .ticker span, .hero.fresh, .vid-over > div { animation: none; } .tabs a.queued:not(.on) { animation: none; background: #f6c6cd; } }
 
 /* Sync */
@@ -1747,6 +1811,148 @@ function sanitizeSettings(input) {
  * Pure state transition shared by the browser (single-device mode) and the API route (shared mode).
  * Returns a new state; the input is never mutated.
  */
+// ---------- 📢 TV notice: paging a vehicle owner, a patient or a companion on the lobby TV (mirror of lib/queue/notice.ts) ----------
+const NOTICE_BIG_MS = 20000;
+const NOTICE_MINUTES = [1, 3, 5, 10, 0];
+const NOTICE_KINDS = ["vehicle", "patient", "companion", "other"];
+const NOTICE_REASONS = {
+    vehicle: {
+        block: { label: "Blocking the driveway", en: "Your vehicle is blocking the driveway.", fil: "Nakaharang po ang inyong sasakyan sa daanan.", tv: "It is blocking the driveway" },
+        lights: { label: "Lights are on", en: "The lights of your vehicle are on.", fil: "Nakabukas po ang ilaw ng inyong sasakyan.", tv: "The lights are on" },
+        move: { label: "Please move your vehicle", en: "Please move your vehicle.", fil: "Pakiusog po ang inyong sasakyan.", tv: "Please move your vehicle" },
+        alarm: { label: "Alarm is on", en: "The alarm of your vehicle is on.", fil: "Tumutunog po ang alarm ng inyong sasakyan.", tv: "The alarm is on" },
+    },
+    patient: {
+        left: { label: "Left something at the counter", en: "You left something at the counter.", fil: "May naiwan po kayo sa counter.", tv: "You left something at the counter" },
+        results: { label: "Results are ready", en: "Your results are ready.", fil: "Handa na po ang inyong resulta.", tv: "Your results are ready" },
+        finish: { label: "Come back to finish registering", en: "Please come back to finish your registration.", fil: "Pakibalik po para matapos ang inyong registration.", tv: "Please come back to finish your registration" },
+    },
+    companion: {
+        asking: { label: "The patient is asking for you", en: "The patient is asking for you.", fil: "Hinahanap po kayo ng pasyente.", tv: "The patient is asking for you" },
+        doctor: { label: "The doctor wants to talk to you", en: "The doctor would like to talk to you.", fil: "Gusto po kayong makausap ng doktor.", tv: "The doctor would like to talk to you" },
+    },
+    other: {},
+};
+const NOTICE_PLACES = {
+    vehicle: ["parking area", "guard house", "front desk"],
+    patient: ["front desk", "cashier", "HMO desk"],
+    companion: ["front desk", "nurse station"],
+    other: ["front desk"],
+};
+const COMMON_PLACES = new Set(["parking area", "guard house", "front desk", "cashier", "hmo desk", "nurse station", "concierge", "information desk", "lobby"]);
+const placeWithThe = (place) => (COMMON_PLACES.has(place.toLowerCase()) ? `the ${place}` : place);
+const noticeCap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const placeTitle = (place) => noticeCap(place);
+const noticeActive = (notice, now) => Boolean(notice && (notice.until === null || now < notice.until));
+const noticeBig = (notice, now) => now - notice.shownAt < NOTICE_BIG_MS;
+const noticeClean = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const NOTICE_DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const spokenChars = (text, words) => text.toUpperCase().replace(/[^A-Z0-9]/g, "").split("").map((ch) => (/\d/.test(ch) && words ? NOTICE_DIGITS[Number(ch)] : ch)).join(", ");
+const spokenNoticeNumber = (label, words) => label.split("-").map((part) => (/^CL\d$/.test(part) ? `Clinic ${words ? NOTICE_DIGITS[Number(part[2])] : part[2]}` : spokenChars(part, words))).join(", ");
+const sayPlace = (place) => placeWithThe(place).replace(/\bHMO\b/g, "H M O");
+function noticeReasonOf(notice) {
+    const preset = notice.reason ? NOTICE_REASONS[notice.kind][notice.reason] : undefined;
+    if (preset)
+        return preset;
+    const text = noticeClean(notice.reasonText, 80);
+    if (!text)
+        return { en: "", fil: "", tv: "" };
+    const sentence = /[.!?]$/.test(text) ? text : `${text}.`;
+    return { en: sentence, fil: sentence, tv: text.replace(/[.]$/, "") };
+}
+function noticeScreen(notice) {
+    const reason = noticeReasonOf(notice);
+    const place = placeTitle(notice.place);
+    if (notice.kind === "vehicle") {
+        const under = [notice.vehicle ? noticeCap(notice.vehicle) : "", reason.tv ? (notice.vehicle ? reason.tv.charAt(0).toLowerCase() + reason.tv.slice(1) : reason.tv) : ""].filter(Boolean).join(" · ");
+        return { icon: "🚗", heading: "Paging the owner of this vehicle", big: notice.plate ?? "", plate: true, under, place, fil: `Hinahanap po ang may-ari ng sasakyang may plakang ${notice.plate}. Pumunta po sa ${notice.place}.` };
+    }
+    if (notice.kind === "patient")
+        return { icon: "🔎", heading: "We are looking for patient number", big: notice.number ?? "", plate: false, under: reason.tv, place, fil: `Hinahanap po ang pasyenteng may numerong ${notice.number}. Pumunta po sa ${notice.place}.` };
+    if (notice.kind === "companion")
+        return { icon: "👥", heading: "We are looking for the companion of patient number", big: notice.number ?? "", plate: false, under: reason.tv, place, fil: `Hinahanap po ang kasama ng pasyenteng may numerong ${notice.number}. Pumunta po sa ${notice.place}.` };
+    return { icon: "📢", heading: notice.title || "Announcement", big: "", plate: false, under: notice.message ?? "", place: notice.place ? place : "", fil: "" };
+}
+function noticeSummary(notice) {
+    if (notice.kind === "vehicle")
+        return `Owner of vehicle ${notice.plate}${notice.vehicle ? ` · ${noticeCap(notice.vehicle)}` : ""}`;
+    if (notice.kind === "patient")
+        return `Looking for patient number ${notice.number}`;
+    if (notice.kind === "companion")
+        return `Looking for the companion of patient number ${notice.number}`;
+    return `${notice.title || "Announcement"}${notice.message ? ` · ${notice.message}` : ""}`;
+}
+function noticeSpeech(notice, language = "en") {
+    const reason = noticeReasonOf(notice);
+    const go = notice.place ? ` Please go to ${sayPlace(notice.place)}.` : "";
+    const goFil = notice.place ? ` Pakipunta po sa ${placeWithThe(notice.place).replace(/^the /, "").replace(/\bHMO\b/g, "H M O")}.` : "";
+    const r = reason.en ? ` ${reason.en}` : "";
+    const rFil = reason.fil ? ` ${reason.fil}` : "";
+    let en;
+    let fil;
+    if (notice.kind === "vehicle") {
+        const plate = notice.plate ?? "";
+        en = `Attention please. Paging the owner of ${notice.vehicle ? `the ${notice.vehicle}, ` : "the vehicle with "}plate number ${spokenChars(plate, false)}.${r}${go} Thank you.`;
+        fil = `Paunawa po. Hinahanap po ang may-ari ng ${notice.vehicle ? `${notice.vehicle}, na may ` : "sasakyang may "}plakang ${spokenChars(plate, true)}.${rFil}${goFil} Salamat po.`;
+    }
+    else if (notice.kind === "patient" || notice.kind === "companion") {
+        const who = notice.kind === "companion" ? "the companion of patient number" : "patient number";
+        const whoFil = notice.kind === "companion" ? "ang kasama ng pasyenteng may numerong" : "ang pasyenteng may numerong";
+        en = `Attention please. We are looking for ${who} ${spokenNoticeNumber(notice.number ?? "", false)}.${r}${go} Thank you.`;
+        fil = `Paunawa po. Hinahanap po ${whoFil} ${spokenNoticeNumber(notice.number ?? "", true)}.${rFil}${goFil} Salamat po.`;
+    }
+    else {
+        const text = `${notice.title ? `${notice.title}. ` : ""}${notice.message ?? ""}`.trim();
+        return [language === "fil" ? { lang: "fil-PH", text: `Paunawa po. ${text}${goFil}` } : { lang: "en-US", text: `Attention please. ${text}${go}` }];
+    }
+    const english = { lang: "en-US", text: en };
+    const tagalog = { lang: "fil-PH", text: fil };
+    return language === "en" ? [english] : language === "fil" ? [tagalog] : [english, tagalog];
+}
+function sendNotice(state, input, now, by, makeId, numberOf) {
+    const kind = NOTICE_KINDS.includes(input?.kind) ? input.kind : null;
+    if (!kind)
+        return "Choose what the notice is for.";
+    const reasons = NOTICE_REASONS[kind];
+    const reason = typeof input.reason === "string" && reasons[input.reason] ? input.reason : undefined;
+    const reasonText = reason ? "" : noticeClean(input.reasonText, 80);
+    const place = noticeClean(input.place, 40) || (kind === "other" ? "" : NOTICE_PLACES[kind][0]);
+    const times = Math.min(3, Math.max(1, Math.round(Number(input.times) || 2)));
+    const minutes = NOTICE_MINUTES.includes(Number(input.minutes)) ? Number(input.minutes) : 3;
+    const notice = { id: makeId(), kind, place, times, at: now, shownAt: now, until: minutes ? now + minutes * 60000 : null };
+    if (reason)
+        notice.reason = reason;
+    if (reasonText)
+        notice.reasonText = reasonText;
+    if (by)
+        notice.by = by;
+    if (kind === "vehicle") {
+        notice.plate = noticeClean(input.plate, 12).toUpperCase();
+        if (!/[A-Z0-9]/.test(notice.plate))
+            return "Type the plate number.";
+        const vehicle = noticeClean(input.vehicle, 40);
+        if (vehicle)
+            notice.vehicle = vehicle;
+    }
+    else if (kind === "patient" || kind === "companion") {
+        const number = typeof input.visitId === "string" ? numberOf(input.visitId) : null;
+        if (!number)
+            return "Choose the patient's queue number from today's patients.";
+        notice.visitId = input.visitId;
+        notice.number = number;
+    }
+    else {
+        const title = noticeClean(input.title, 60);
+        const message = noticeClean(input.message, 160);
+        if (!message)
+            return "Type the message to show on the TV.";
+        if (title)
+            notice.title = title;
+        notice.message = message;
+    }
+    state.notice = notice;
+    return notice;
+}
 function applyAction(previous, action, now) {
     const base = ensureDay(previous, now);
     const state = structuredClone(base);
@@ -1814,6 +2020,8 @@ function logChanges(before, after, now, by) {
                 add("edited", { detail: "Who requested what" });
             if (!prev.messagedAt && visit.messagedAt)
                 add("messaged");
+            if (visit.pagedAt && visit.pagedAt !== prev.pagedAt)
+                add("paged", { detail: after.notice?.kind === "companion" ? "companion" : "" });
             for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]]) {
                 if (visit[key] && visit[key] !== prev[key])
                     add("telegram", { detail: kind });
@@ -2599,6 +2807,35 @@ function run(state, action, now) {
             visit.cancelled = true;
             return { ok: true };
         }
+        // 📢 TV notice: one at a time; the TV chimes, reads it out and shows it big, then as a banner until it ends.
+        case "tvNotice": {
+            const notice = sendNotice(state, action.notice, now, undefined, newId, (visitId) => {
+                const visit = state.visits.find((item) => item.id === visitId && !item.cancelled);
+                return visit ? arrivalLabel(visit) : null;
+            });
+            if (typeof notice === "string")
+                return fail(notice);
+            const visit = notice.visitId ? state.visits.find((item) => item.id === notice.visitId) : undefined;
+            if (visit)
+                visit.pagedAt = now;
+            return { ok: true, label: notice.number ?? notice.plate };
+        }
+        case "tvNoticeAgain": {
+            const notice = state.notice;
+            if (!noticeActive(notice, now))
+                return fail("There is no notice on the TV now.");
+            notice.shownAt = now;
+            if (notice.until !== null)
+                notice.until = Math.max(notice.until, now + 60000);
+            const visit = notice.visitId ? state.visits.find((item) => item.id === notice.visitId) : undefined;
+            if (visit)
+                visit.pagedAt = now;
+            return { ok: true };
+        }
+        case "tvNoticeStop": {
+            state.notice = null;
+            return { ok: true };
+        }
         case "restore": {
             const visit = state.visits.find((item) => item.id === action.visitId);
             if (!visit)
@@ -2800,7 +3037,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-21.4";
+const BOARD_VERSION = "2026-12-22.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3545,6 +3782,7 @@ function downloadQueueReport(xlsx, state, now) {
     document.querySelectorAll(".sync-badge").forEach((el) => { el.textContent = text; el.className = `badge-device sync-badge ${tone}${view === "display" && tone === "ok" ? " hidden" : ""}`; el.title = title; });
     const banner = $("#sync-banner");
     if (banner) { banner.textContent = sync.error || sync.warning; banner.classList.toggle("hidden", !(sync.error || sync.warning)); }
+    if (view !== "display") renderNoticeStrip();
   }
 
   let toastTimer;
@@ -4634,7 +4872,7 @@ function downloadQueueReport(xlsx, state, now) {
   const VISIT_EVENTS = {
     number: ["🎫", "Queue number given"], preregistered: ["📅", "Pre-registered"], arrived: ["🚶", "Arrived (pre-registered)"], regcalled: ["📢", "Called to register", "call"],
     registered: ["📝", "Registered"], verified: ["✔", "QR check-in verified"], priority: ["⭐", "Priority lane"], edited: ["✎", "Details edited"],
-    messaged: ["💬", "Queue message sent"], telegram: ["📨", "Telegram reminder sent"], telegramfail: ["⚠", "Telegram reminder not sent", "warn"], timed: ["⏱", "Timed test: come back in"], timedback: ["⏱", "Time is up: back in line for the timed test", "call"], timedcancel: ["⏱", "Timed test cancelled", "warn"],
+    messaged: ["💬", "Queue message sent"], paged: ["📢", "Paged on the TV"], telegram: ["📨", "Telegram reminder sent"], telegramfail: ["⚠", "Telegram reminder not sent", "warn"], timed: ["⏱", "Timed test: come back in"], timedback: ["⏱", "Time is up: back in line for the timed test", "call"], timedcancel: ["⏱", "Timed test cancelled", "warn"],
     vitalscalled: ["🩺", "Called for vital signs", "call"], vitalsdone: ["🩺", "Vital signs taken", "done"], vitalsundone: ["↩", "Vital signs undone"],
     called: ["📢", "Called", "call"], recalled: ["📢", "Called again", "call"], calledback: ["📢", "Called back", "call"], missed: ["⚠", "Did not respond", "warn"],
     uncalled: ["↩", "Call undone: back to waiting"], requeued: ["↩", "Back in line"], done: ["✓", "Done", "done"], backtoline: ["↩", "Done undone: back to line", "warn"],
@@ -4741,6 +4979,116 @@ function downloadQueueReport(xlsx, state, now) {
     saveDeskOrder();
   });
 
+  // ---------- 📢 TV notice: paging a vehicle owner, a patient or a companion on the lobby TV ----------
+  let noticeDraft = null;
+  const NOTICE_KIND_BUTTONS = [["vehicle", "🚗", "Vehicle owner"], ["patient", "🔎", "Looking for a patient"], ["companion", "👥", "Companion / relative"], ["other", "✏️", "Other message"]];
+  const noticeTimeLeft = (n, now) => {
+    if (n.until === null) return "until stopped";
+    const secs = Math.max(0, Math.round((n.until - now) / 1000));
+    return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} left`;
+  };
+  /** The red strip on the staff screens while a notice is on the TV, with Say again and Stop. */
+  function renderNoticeStrip() {
+    const box = $("#ntc-strip");
+    if (!box || !state) return;
+    const n = state.notice;
+    const on = noticeActive(n, serverNow());
+    box.classList.toggle("hidden", !on);
+    if (!on) { box.innerHTML = ""; box.dataset.key = ""; return; }
+    const key = `${n.id}|${n.shownAt}|${n.until}`;
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      const what = n.kind === "vehicle" ? `🚗 Owner of vehicle <span class="p">${esc(n.plate)}</span>${n.vehicle ? ` · ${esc(noticeCap(n.vehicle))}` : ""}` : n.kind === "other" ? `📢 ${esc(noticeSummary(n))}` : `${n.kind === "companion" ? "👥 Companion of patient" : "🔎 Patient"} <span class="p">${esc(n.number)}</span>`;
+      box.innerHTML = `<span class="k"><i></i>ON THE TV NOW</span><span>${what}${n.place ? ` · go to ${esc(placeTitle(n.place))}` : ""}</span><span class="left"><span id="ntc-left"></span>${n.by ? ` · by ${esc(n.by)}` : ""}</span><button type="button" class="ghost" data-act="noticeAgain" title="Show it big and read it out again">🔁 Say again</button><button type="button" data-act="noticeStop">⏹ Stop</button>`;
+    }
+    const left = $("#ntc-left");
+    if (left) left.textContent = noticeTimeLeft(n, serverNow());
+  }
+  setInterval(() => { if (view !== "display" && state && !$("#ntc-strip")?.classList.contains("hidden")) renderNoticeStrip(); }, 1000);
+  /** Today's patients for paging: the queue number (what the TV shows), then the name and where they are, for the staff. */
+  function noticePatients() {
+    return state.visits.filter((v) => !v.cancelled && !v.expected).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 400).map((v) => {
+      const step = currentStep(v);
+      const where = v.registered === false ? "waiting to register" : step ? `${step.status === "called" ? "at" : "waiting for"} ${stationName(state, step.station)}` : "visit complete";
+      return { id: v.id, label: `${arrivalLabel(v)} · ${v.name || "not registered yet"} · ${where}` };
+    });
+  }
+  const noticeDefaults = (kind) => ({ kind, reason: Object.keys(NOTICE_REASONS[kind])[0] ?? "", place: kind === "other" ? "" : NOTICE_PLACES[kind][0] });
+  function noticeInputOf(d) {
+    const input = { kind: d.kind, times: d.times, minutes: d.minutes, place: d.place === "__other" ? (d.placeOther || "") : d.place };
+    if (d.reason === "__other") input.reasonText = d.reasonText || ""; else if (d.reason) input.reason = d.reason;
+    if (d.kind === "vehicle") Object.assign(input, { plate: d.plate || "", vehicle: d.vehicle || "" });
+    if (d.kind === "patient" || d.kind === "companion") input.visitId = d.visitId || "";
+    if (d.kind === "other") Object.assign(input, { title: d.title || "", message: d.message || "" });
+    return input;
+  }
+  /** The notice as the TV would show it (a sample when something is still missing), for the preview. */
+  function noticePreviewOf(d) {
+    const scratch = { visits: state.visits, notice: null };
+    const input = noticeInputOf(d);
+    if (input.kind === "vehicle" && !/[A-Z0-9]/i.test(input.plate)) input.plate = "ABC 1234";
+    if (input.kind === "other" && !input.message) input.message = "Your message here";
+    const made = sendNotice(scratch, input, serverNow(), undefined, () => "preview", (id) => { const v = state.visits.find((x) => x.id === id && !x.cancelled); return v ? arrivalLabel(v) : "06"; });
+    return typeof made === "string" ? null : made;
+  }
+  function renderNoticePreview() {
+    const box = $("#nm-preview");
+    if (!box || !noticeDraft) return;
+    const n = noticePreviewOf(noticeDraft);
+    if (!n) { box.innerHTML = ""; return; }
+    const sc = noticeScreen(n);
+    const lang = state.settings.announceLanguage ?? "en";
+    box.innerHTML = `<p class="t">Preview · lobby TV</p><div class="nm-mini"><div class="c"><div class="k">● ANNOUNCEMENT · PAUNAWA</div><div style="font-size:20px">${sc.icon}</div><h4>${esc(sc.heading)}</h4>${sc.big ? `<div class="${sc.plate ? "pl" : "bn"}">${esc(sc.big)}</div>` : ""}${sc.under ? `<div class="w${n.kind === "other" ? " msg" : ""}">${esc(sc.under)}</div>` : ""}${sc.place ? `<div class="g">Please go to ${placeWithThe(n.place).startsWith("the ") ? "the " : ""}<b>${esc(sc.place)}</b></div>` : ""}</div></div>
+      <div class="nm-say"><b>🔊 The TV says${n.times > 1 ? ` (${n.times} times)` : ""}:</b>${noticeSpeech(n, lang).map((l) => `<p>${l.lang === "fil-PH" ? "🇵🇭" : "🇺🇸"} “${esc(l.text)}”</p>`).join("")}</div>
+      <p class="nm-note">The TV chimes, reads it out, and shows it big for 20 seconds, then as a red banner. Queue calls still go on: a new call shows first.${n.kind === "patient" || n.kind === "companion" ? " Only the queue number is shown and said, never the patient's name." : ""}</p>`;
+  }
+  function renderNoticeBox() {
+    const box = $("#notice-box");
+    if (!box) return;
+    if (!noticeDraft) { box.innerHTML = ""; return; }
+    const d = noticeDraft;
+    const seg = (field, options) => `<div class="nm-seg">${options.map(([value, label]) => `<button type="button" class="${String(d[field]) === String(value) ? "on" : ""}" data-act="noticeSet" data-field="${field}" data-value="${esc(String(value))}">${esc(label)}</button>`).join("")}</div>`;
+    const reasons = Object.entries(NOTICE_REASONS[d.kind]).map(([key, r]) => [key, r.label]);
+    const places = [...(d.kind === "other" ? [["", "No place"]] : []), ...NOTICE_PLACES[d.kind].map((p) => [p, placeTitle(p)]), ["__other", "Other place…"]];
+    const form = d.kind === "vehicle"
+      ? `<div class="nm-two"><label class="field">Plate number<input type="text" id="nf-plate" data-nf="plate" maxlength="12" placeholder="ABC 1234" value="${esc(d.plate || "")}" autocomplete="off"></label><label class="field">Vehicle<em>Optional · color, brand, model</em><input type="text" data-nf="vehicle" maxlength="40" placeholder="white Toyota Vios" value="${esc(d.vehicle || "")}"></label></div>`
+      : d.kind === "other"
+        ? `<label class="field">Title<em>Optional, e.g. Reminder</em><input type="text" data-nf="title" maxlength="60" value="${esc(d.title || "")}"></label><label class="field">Message<em>Shown big on the TV and read out once, as typed</em><textarea data-nf="message" maxlength="160" rows="2">${esc(d.message || "")}</textarea></label>`
+        : `<label class="field">Queue number<em>Today's patients · the TV shows and says the number only, never the name</em><select data-nf="visitId"><option value="">Choose the patient…</option>${noticePatients().map((p) => `<option value="${esc(p.id)}" ${p.id === d.visitId ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></label>`;
+    box.innerHTML = `<div class="modal-bg" data-act="noticeCloseBg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="nm-h" style="width:min(1060px,100%)"><section class="panel">
+      <div class="panel-h"><div><h2 id="nm-h">📢 Flash a notice on the TV</h2><p>For paging a vehicle owner, a patient or a companion. The TV chimes, reads it out and shows it big, then as a red banner.</p></div><button type="button" class="btn sm ghost" data-act="noticeClose">Close</button></div>
+      <div class="panel-b"><div class="nm"><div>
+        <div class="nm-kinds">${NOTICE_KIND_BUTTONS.map(([k, icon, label]) => `<button type="button" class="${d.kind === k ? "on" : ""}" data-act="noticeKind" data-kind="${k}"><span>${icon}</span>${label}</button>`).join("")}</div>
+        ${form}
+        ${reasons.length ? `<span class="nm-lbl">Reason <em>optional</em></span>${seg("reason", [...reasons, ["", "None"], ["__other", "Other…"]])}${d.reason === "__other" ? `<input type="text" data-nf="reasonText" maxlength="80" placeholder="Type the reason" value="${esc(d.reasonText || "")}" style="margin-top:6px">` : ""}` : ""}
+        <span class="nm-lbl">Please go to</span>${seg("place", places)}${d.place === "__other" ? `<input type="text" data-nf="placeOther" maxlength="40" placeholder="e.g. Room 3" value="${esc(d.placeOther || "")}" style="margin-top:6px">` : ""}
+        <div class="nm-two"><div><span class="nm-lbl">Read out</span>${seg("times", [[1, "Once"], [2, "2 times"], [3, "3 times"]])}</div><div><span class="nm-lbl">Keep on the TV</span>${seg("minutes", [[1, "1 min"], [3, "3 min"], [5, "5 min"], [10, "10 min"], [0, "Until stopped"]])}</div></div>
+        <p class="nm-err" id="nm-err" role="alert"></p>
+      </div><div class="nm-pv" id="nm-preview"></div></div>
+      <div class="nm-foot">${noticeActive(state.notice, serverNow()) ? `<span style="font-size:13px;color:var(--muted);margin-right:auto">This replaces the notice on the TV now.</span>` : ""}<button type="button" class="btn ghost" data-act="noticeClose">Cancel</button><button type="button" class="nm-send" data-act="noticeSend">📢 Flash on TV</button></div>
+      </div></section></div></div>`;
+    box.querySelectorAll("[data-nf]").forEach((el) => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => { noticeDraft[el.dataset.nf] = el.value; $("#nm-err").textContent = ""; renderNoticePreview(); }));
+    renderNoticePreview();
+  }
+  function openNotice() {
+    noticeDraft = { ...noticeDefaults("vehicle"), times: 2, minutes: 3 };
+    renderNoticeBox();
+    $("#nf-plate")?.focus();
+  }
+  async function sendNoticeNow() {
+    const input = noticeInputOf(noticeDraft);
+    const btn = document.querySelector(".nm-send");
+    if (btn) btn.disabled = true;
+    const result = await dispatch({ type: "tvNotice", notice: input }, false);
+    if (btn) btn.disabled = false;
+    if (!result?.ok) { const err = $("#nm-err"); if (err) err.textContent = result?.error || "The notice was not sent."; return; }
+    noticeDraft = null;
+    renderNoticeBox();
+    toast("📢 The notice is on the TV now.");
+    warnIfSilent(result);
+    renderNoticeStrip();
+  }
+
   // ---------- Staff shell ----------
   function mountStaff() {
     const nav = [["desk", "#desk", "Front desk"], ["station", "#station", "Stations"]];
@@ -4749,11 +5097,13 @@ function downloadQueueReport(xlsx, state, now) {
       <header class="top"><div class="top-in">
         <div class="top-row">
           <div class="brand"><img src="${LOGO}" alt=""><div><small class="clinic-name">${esc(clinicNameOf(state?.settings).toUpperCase())}</small><b>Queue Board · ${{ desk: "Front Desk", station: "Stations", config: "System Configuration", history: "History" }[view]}</b></div></div>
-          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : sync.user.role === "coadmin" ? "Co-admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device msg-badge sc-badge hidden" data-act="openStaffChat" title="Notes and files between the front desk and the stations">📨 Staff messages</button><button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
+          <div class="top-actions">${sync.user ? `<span class="badge-device" style="background:#3a3022;color:#f4e8c7" title="Signed in as ${esc(sync.user.username)}">👤 ${esc(sync.user.name)} · ${sync.user.role === "admin" ? "Admin" : sync.user.role === "coadmin" ? "Co-admin" : "Staff"}</span><button type="button" class="badge-device" data-act="signOut" style="background:transparent;color:#f0c864;border:1px solid #5c4b2d;cursor:pointer">Sign out</button>` : ""}<button type="button" class="badge-device ntc-badge" data-act="noticeOpen" title="Flash a notice on the lobby TV: paging a vehicle owner, a patient or a companion">📢 TV notice</button><button type="button" class="badge-device msg-badge sc-badge hidden" data-act="openStaffChat" title="Notes and files between the front desk and the stations">📨 Staff messages</button><button type="button" class="badge-device msg-badge hidden" data-act="openMessages" title="Messages patients sent to the clinic's Telegram bot">💬 Messages</button><span class="badge-device tv-badge"></span><span class="badge-device sync-badge"></span></div>
         </div>
         <nav class="nav">${nav.map(link).join("")}${canConfig() ? link(["config", "#config", "⚙ System configuration"]) : ""}</nav>
       </div></header>
-      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><section class="sc-strip hidden" id="sc-strip" aria-live="polite" aria-label="New staff messages"></section><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div>`;
+      <main class="wrap"><p class="sync-banner hidden" id="sync-banner" role="alert"></p><section class="sc-strip hidden" id="sc-strip" aria-live="polite" aria-label="New staff messages"></section><section class="ntc-strip hidden" id="ntc-strip" aria-live="polite" aria-label="Notice on the TV now"></section><div id="main"></div></main><div id="messages-box"></div><div id="staff-chat-box"></div><div id="notice-box"></div>`;
+    renderNoticeStrip();
+    if (noticeDraft) renderNoticeBox();
     showInbox();
     void refreshInbox();
     showStaffChatBadge();
@@ -8093,6 +8443,7 @@ function downloadQueueReport(xlsx, state, now) {
   let sound = false;
   let audio = null;
   let seen;
+  let noticeSeen;
   let tvTimer;
 
   // mountedVideo is the TV playlist on screen (as text, to notice changes); mediaIndex is the item playing now.
@@ -8168,6 +8519,7 @@ function downloadQueueReport(xlsx, state, now) {
     const layout = tvLayout();
     // Only the first time: a TV rebuilt after a lost connection still reads out the calls made meanwhile (up to a minute old).
     if (seen === undefined) seen = state.announcements[state.announcements.length - 1]?.id ?? null;
+    if (noticeSeen === undefined) noticeSeen = noticeActive(state.notice, serverNow()) ? `${state.notice.id}|${state.notice.shownAt}` : null;
     // Remember this TV's area, so the plain address (or /tv) opens it next time.
     if (location.pathname.startsWith("/queue/display") || new URLSearchParams(location.search).has("tv")) writeSetting(TV_SCREEN_KEY, tvId() || null);
     // Rebuilt with the same playlist (hourly, or after the Wi-Fi dropped): the item playing goes on, from where it was.
@@ -8192,9 +8544,10 @@ function downloadQueueReport(xlsx, state, now) {
       </div>`;
     app.innerHTML = `<div class="tv-app">
       <header class="tv-head"><div class="brand"><img src="${LOGO}" alt=""><div><small class="clinic-name">${esc(clinicNameOf(state.settings).toUpperCase())}</small><b>Queue Board<span id="tv-area" style="color:var(--gold-2)"></span></b></div></div><div class="tv-clock"><b id="tv-time"></b><span id="tv-date"></span></div></header>
+      <div class="nbar hidden" id="ntc-bar" role="status"></div>
       ${body}
       <footer class="tv-foot"><span id="tv-voice" class="hidden" style="color:#f4c3cc;font-size:1vw;max-width:40vw;margin-right:1vw"></span><div class="ticker"><span id="ticker"></span></div><div class="tv-ctl"><button data-act="sound" id="sound-toggle">🔇 Sound off</button><button data-act="fullscreen">⛶ Full screen</button><span class="badge-device sync-badge" style="align-self:center"></span><a href="#desk">Front desk</a></div></footer>
-    </div><button class="sound-btn" id="sound-btn" data-act="startTv">🔊 Click anywhere to start: full screen, chime &amp; voice announcements</button>`;
+    </div><div class="ntc hidden" id="ntc-over" role="alert"></div><button class="sound-btn" id="sound-btn" data-act="startTv">🔊 Click anywhere to start: full screen, chime &amp; voice announcements</button>`;
     clearInterval(tvTimer);
     tvTimer = setInterval(() => { if (view === "display") tick(); else clearInterval(tvTimer); }, 1000);
     showMedia();
@@ -8394,8 +8747,33 @@ function downloadQueueReport(xlsx, state, now) {
   /** A Next in line row: every number waiting there in calling order (the next one outlined), up to lineLimit and "+ more". */
   const lineRow = (name, list) => `<div class="nl all"><p class="h"><span>${esc(name)}</span><small>${list.length} waiting</small></p><div class="l">${list.length ? list.slice(0, lineLimit).map((v, i) => `<b class="mono${i === 0 ? " first" : ""}${v.priority ? " prio" : ""}">${esc(arrivalLabel(v))}</b>`).join("") : "<i>—</i>"}${list.length > lineLimit ? `<span>+${list.length - lineLimit} more</span>` : ""}</div></div>`;
   const goLine = (item) => `<p class="go">Please proceed to <b>${esc(item.destination.replace(/ for registration$/, ""))}</b></p>`;
+  // 📢 TV notice: big over the whole TV for its first 20 seconds (a new queue call shows first), then a banner.
+  function renderNotice(now) {
+    const over = $("#ntc-over"), bar = $("#ntc-bar");
+    if (!over || !bar) return;
+    const n = state.notice;
+    const on = noticeActive(n, now);
+    const latest = on ? tvOpenCall() : null;
+    const callFresh = Boolean(latest && now - latest.at < 15000);
+    const big = on && noticeBig(n, now) && !callFresh;
+    const key = on ? `${n.id}|${n.shownAt}|${n.until}|${big}` : "";
+    if (over.dataset.key === key) return;
+    over.dataset.key = key;
+    const wasBar = !bar.classList.contains("hidden");
+    if (on) {
+      const sc = noticeScreen(n);
+      over.innerHTML = big ? `<div class="ntc-card"><p class="k"><i></i>Announcement · Paunawa</p><div class="ic">${sc.icon}</div><h1>${esc(sc.heading)}</h1>${sc.big ? `<div class="${sc.plate ? "plate" : "bignum"}">${esc(sc.big)}</div>` : ""}${sc.under ? `<p class="what${n.kind === "other" ? " msg" : ""}">${esc(sc.under)}</p>` : ""}${sc.place ? `<p class="go">Please go to ${placeWithThe(n.place).startsWith("the ") ? "the " : ""}<b>${esc(sc.place)}</b></p>` : ""}${sc.fil && state.settings.announceLanguage !== "en" ? `<p class="fil">${esc(sc.fil)}</p>` : ""}</div>` : "";
+      const what = n.kind === "vehicle" ? `🚗 Owner of vehicle <span class="p">${esc(n.plate)}</span>${n.vehicle ? ` · ${esc(noticeCap(n.vehicle))}` : ""}` : n.kind === "other" ? `📢 ${esc(noticeSummary(n))}` : `${n.kind === "companion" ? "👥 Companion of patient" : "🔎 Patient"} <span class="p">${esc(n.number)}</span>`;
+      bar.innerHTML = `<span class="k"><i></i>${n.kind === "other" ? "NOTICE" : "PAGING"}</span><span class="t">${what}</span>${n.place ? `<span class="g">Please go to ${placeWithThe(n.place).startsWith("the ") ? "the " : ""}<b>${esc(placeTitle(n.place))}</b></span>` : ""}`;
+    }
+    over.classList.toggle("hidden", !big);
+    bar.classList.toggle("hidden", !on || big);
+    // The banner takes room from the panels: size the numbers again.
+    if (wasBar !== (on && !big)) fitNumbers();
+  }
   function tick() {
     const now = serverNow();
+    renderNotice(now);
     $("#tv-time").textContent = clock.format(now);
     $("#tv-date").textContent = longDate.format(now);
     const latest = tvOpenCall();
@@ -8414,10 +8792,11 @@ function downloadQueueReport(xlsx, state, now) {
     }
   }
 
-  function chime() {
+  /** The chime before a call (two tones), or before a 📢 TV notice (three rising tones, so it sounds different). */
+  function chime(paging = false) {
     if (!audio) return;
-    [880, 659.25].forEach((frequency, index) => {
-      const start = audio.currentTime + index * 0.42;
+    (paging ? [659.25, 830.61, 987.77] : [880, 659.25]).forEach((frequency, index) => {
+      const start = audio.currentTime + index * (paging ? 0.32 : 0.42);
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.type = "sine"; osc.frequency.value = frequency;
@@ -8495,7 +8874,7 @@ function downloadQueueReport(xlsx, state, now) {
   async function speakOnServer(item, lines) {
     const base = queueServerBase();
     if (!base) { if ("speechSynthesis" in window) await speak(lines); return; }
-    const problem = await playServerVoice(`${base}/api/tts?id=${encodeURIComponent(item.id)}`);
+    const problem = await playServerVoice(item.notice ? `${base}/api/tts?notice=${encodeURIComponent(item.id)}` : `${base}/api/tts?id=${encodeURIComponent(item.id)}`);
     showVoiceProblem(problem);
     // No sound from the server: use the browser's own voice if it has one.
     if (problem && "speechSynthesis" in window) await speak(lines);
@@ -8503,8 +8882,8 @@ function downloadQueueReport(xlsx, state, now) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   /** One call: the chime, then the number read out. Resolves when the voice has finished. */
   async function announce(item, lines) {
-    chime();
-    await wait(900);
+    chime(Boolean(item.notice));
+    await wait(item.notice ? 1300 : 900);
     if (browserCanSpeak()) await speak(lines); else await speakOnServer(item, lines);
   }
   // 📢 Calls are read out one at a time, in the order they were made: when two staff call at almost the same time,
@@ -8523,11 +8902,18 @@ function downloadQueueReport(xlsx, state, now) {
       const item = sayQueue.shift();
       // A call that waited too long (very many at once) is still on the screen, but no longer read out.
       if (!sound || serverNow() - item.at > 120000) continue;
-      const lines = announcementSpeech(item, state.settings.announceLanguage);
+      const lines = item.notice ? noticeSpeech(item.notice, state.settings.announceLanguage) : announcementSpeech(item, state.settings.announceLanguage);
       const length = lines.reduce((total, line) => total + line.text.length, 0);
-      // In case a browser never says that the voice ended, the next call goes ahead after a generous time.
-      await Promise.race([announce(item, lines), wait(Math.min(30000, 5000 + length * 110))]);
-      await wait(600);
+      // 📢 A TV notice is read out as many times as the staff chose, unless it was stopped or sent again meanwhile.
+      const rounds = item.notice ? item.rounds ?? (item.notice.times || 1) : 1;
+      for (let round = 0; round < rounds; round++) {
+        if (item.notice && !(noticeActive(state.notice, serverNow()) && state.notice.id === item.id && state.notice.shownAt === item.at)) break;
+        // A queue call that came in meanwhile is read first; the notice's other rounds come after it.
+        if (round > 0 && sayQueue.some((other) => !other.notice)) { sayQueue.push({ ...item, rounds: rounds - round }); break; }
+        // In case a browser never says that the voice ended, the next call goes ahead after a generous time.
+        await Promise.race([announce(item, lines), wait(Math.min(item.notice ? 45000 : 30000, 5000 + length * 110))]);
+        await wait(item.notice ? 1200 : 600);
+      }
     }
     saying = false;
     if (ducked) { ducked = false; applyVideoSound(); }
@@ -8612,6 +8998,14 @@ function downloadQueueReport(xlsx, state, now) {
     const index = list.findIndex((a) => a.id === seen);
     const fresh = list.slice(index + 1).filter((a) => serverNow() - a.at < 60000 && tvShowsCall(a));
     seen = list[list.length - 1]?.id ?? null;
+    // 📢 A TV notice sent (or said again) since the last update; one already on the TV when it opened is shown, not read out.
+    const notice = noticeActive(state.notice, serverNow()) ? state.notice : null;
+    const noticeKey = notice ? `${notice.id}|${notice.shownAt}` : null;
+    const newNotice = noticeSeen !== undefined && noticeKey && noticeKey !== noticeSeen && serverNow() - notice.shownAt < 60000;
+    noticeSeen = noticeKey;
+    if (newNotice && sound) queueAnnouncements([{ id: notice.id, at: notice.shownAt, notice: structuredClone(notice) }]);
+    else if (newNotice) { $("#sound-btn")?.classList.add("nag"); refreshStartButton(); }
+    renderNotice(serverNow());
     const screen = tvScreen();
     $("#tv-area").textContent = screen ? ` · ${screen.name}` : "";
     if (sound && fresh.length) queueAnnouncements(fresh);
@@ -8830,6 +9224,25 @@ function downloadQueueReport(xlsx, state, now) {
       case "histRange": $("#hist-from").value = el.dataset.from; $("#hist-to").value = el.dataset.to; void loadHistory(); break;
       case "histVisit": void openHistoryVisit(el.dataset.day, el.dataset.id); break;
       case "histClose": $("#hist-visit").innerHTML = ""; break;
+      case "noticeOpen": openNotice(); break;
+      case "noticeClose": noticeDraft = null; renderNoticeBox(); break;
+      case "noticeCloseBg": if (event.target === el) { noticeDraft = null; renderNoticeBox(); } break;
+      case "noticeKind": {
+        const kind = el.dataset.kind;
+        if (noticeDraft && noticeDraft.kind !== kind) { noticeDraft = { ...noticeDraft, ...noticeDefaults(kind), reasonText: "", placeOther: "" }; renderNoticeBox(); }
+        break;
+      }
+      case "noticeSet": {
+        if (!noticeDraft) break;
+        const field = el.dataset.field;
+        noticeDraft[field] = field === "times" || field === "minutes" ? Number(el.dataset.value) : el.dataset.value;
+        renderNoticeBox();
+        if (el.dataset.value === "__other") document.querySelector(`[data-nf="${field === "place" ? "placeOther" : "reasonText"}"]`)?.focus();
+        break;
+      }
+      case "noticeSend": void sendNoticeNow(); break;
+      case "noticeAgain": void dispatch({ type: "tvNoticeAgain" }, "📢 Shown big and read out again on the TV.").then((r) => { warnIfSilent(r); renderNoticeStrip(); }); break;
+      case "noticeStop": void dispatch({ type: "tvNoticeStop" }, "The notice is off the TV.").then(() => renderNoticeStrip()); break;
       case "histRestore": {
         const v = state.visits.find((x) => x.id === id);
         if (!v || !confirm(`Bring ${currentLabel(v)}${v.name ? ` (${v.name})` : ""} back to the line?\n\nThe patient keeps the same queue number and goes back to the same place in line.`)) break;

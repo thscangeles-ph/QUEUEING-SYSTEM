@@ -4,6 +4,7 @@ import { slipWidthOf } from "./escpos";
 import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
 import { cleanTvMedia, type TvMedia } from "./youtube";
+import { noticeActive, sendNotice } from "./notice";
 
 export const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
@@ -775,6 +776,7 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
       // Only the ticks of who asked for what changed (the doctors' names did not).
       if (!justRegistered && !edited.includes("Requesting physician") && JSON.stringify(prev.requestedBy ?? null) !== JSON.stringify(visit.requestedBy ?? null)) add("edited", { detail: "Who requested what" });
       if (!prev.messagedAt && visit.messagedAt) add("messaged");
+      if (visit.pagedAt && visit.pagedAt !== prev.pagedAt) add("paged", { detail: after.notice?.kind === "companion" ? "companion" : "" });
       for (const [key, kind] of [["smsAssignedAt", "number"], ["smsNextAt", "next in line"], ["smsTurnAt", "your turn"], ["smsThanksAt", "thank-you"]] as const) {
         if (visit[key] && visit[key] !== prev[key]) add("telegram", { detail: kind });
       }
@@ -1434,6 +1436,31 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
         return { ok: true };
       }
       visit.cancelled = true;
+      return { ok: true };
+    }
+    // 📢 TV notice: one at a time; the TV chimes, reads it out and shows it big, then as a banner until it ends.
+    case "tvNotice": {
+      const notice = sendNotice(state, action.notice, now, options.by, newId, (visitId) => {
+        const visit = state.visits.find((item) => item.id === visitId && !item.cancelled);
+        return visit ? arrivalLabel(visit) : null;
+      });
+      if (typeof notice === "string") return fail(notice);
+      const visit = notice.visitId ? state.visits.find((item) => item.id === notice.visitId) : undefined;
+      if (visit) visit.pagedAt = now;
+      return { ok: true, label: notice.number ?? notice.plate };
+    }
+    case "tvNoticeAgain": {
+      const notice = state.notice;
+      if (!noticeActive(notice, now)) return fail("There is no notice on the TV now.");
+      notice.shownAt = now;
+      // Said again near its end: it stays at least another minute.
+      if (notice.until !== null) notice.until = Math.max(notice.until, now + 60000);
+      const visit = notice.visitId ? state.visits.find((item) => item.id === notice.visitId) : undefined;
+      if (visit) visit.pagedAt = now;
+      return { ok: true };
+    }
+    case "tvNoticeStop": {
+      state.notice = null;
       return { ok: true };
     }
     case "restore": {
