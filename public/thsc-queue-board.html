@@ -784,6 +784,26 @@ body.kiosk { background: var(--brown); color: #fff; overflow: hidden; }
 .nm-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .nm-send { background: #7a1426; color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 800; font-size: 15px; cursor: pointer; }
 .nm-send:disabled { opacity: .6; cursor: default; }
+/* 🩺 Doctor in Clinic 1–3: the card on the front desk, the window to set the doctor, and the name on the TV */
+.doc-card { display: flex; align-items: center; gap: 16px; margin: 14px 18px 4px; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid #bcd9d4; flex-wrap: wrap; }
+.doc-card.none { background: #f7fbfa; border-style: dashed; }
+.doc-card .av { width: 52px; height: 52px; border-radius: 50%; background: #dff0ee; display: grid; place-items: center; font-size: 28px; flex: none; }
+.doc-card .k { font-size: 11px; letter-spacing: .12em; font-weight: 800; color: #1f6b63; text-transform: uppercase; }
+.doc-card .n { font-size: 21px; font-weight: 800; color: var(--ink); margin-top: 1px; }
+.doc-card .doc-sub { font-size: 13px; color: var(--muted); margin-top: 2px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.doc-card .info { min-width: 0; flex: 1 1 280px; }
+.doc-st { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: 12.5px; margin-left: 8px; vertical-align: 3px; }
+.doc-st.in { background: #e3f4e8; color: #1d7a3a; } .doc-st.break { background: #fff1d6; color: #9a6a00; } .doc-st.out { background: #eee; color: #666; }
+.doc-acts { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.doc-acts button { border: 1px solid #cfc6b3; background: #fff; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 13px; color: var(--ink); cursor: pointer; }
+.doc-acts button.p { background: #1f6b63; border-color: #1f6b63; color: #fff; }
+.doc-acts button.tv-on { background: #2f281c; border-color: #2f281c; color: #f0c864; }
+.doc-sum { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); border-top: 1px solid #e6efed; padding-top: 10px; }
+.doc-sum span.c { background: #f2f9f8; border: 1px solid #d6e9e6; border-radius: 999px; padding: 3px 10px; color: #1f4f49; font-weight: 700; }
+td .doc-name { font-weight: 700; color: #1f4f49; white-space: nowrap; } td .doc-name.m { color: #a59d8d; font-weight: 500; }
+.tv-doc { display: inline-flex; gap: .5vw; align-items: center; margin: 1.4vh 0 0; background: rgba(240,200,100,.14); border: 1px solid rgba(240,200,100,.35); color: #f4e8c7; border-radius: 999px; padding: .5vh 1.4vw; font-size: 1.6vw; font-weight: 700; }
+.hero.compact .tv-doc { font-size: 1.1vw; margin-top: .8vh; }
+.tile .s .dn { color: #f0c864; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .ticker span, .hero.fresh, .vid-over > div { animation: none; } .tabs a.queued:not(.on) { animation: none; background: #f6c6cd; } }
 
 /* Sync */
@@ -1953,10 +1973,87 @@ function sendNotice(state, input, now, by, makeId, numberOf) {
     state.notice = notice;
     return notice;
 }
+// ---------- 🩺 Doctor in Clinic 1–3 (a copy of lib/queue/clinic-doctor.ts) ----------
+const DOCTOR_CLINICS = ["P1", "P2", "P3"];
+const isDoctorClinic = (clinic) => DOCTOR_CLINICS.includes(String(clinic));
+const doctorStation = (clinic) => `C${clinic[1]}`;
+const clinicOfRoom = (station) => (/^C[1-3]$/.test(station) ? `P${station[1]}` : null);
+const doctorText = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+function setClinicDoctor(state, input, now, by) {
+    if (!isDoctorClinic(input.clinic))
+        return "Choose Clinic 1, 2 or 3.";
+    const doctors = { ...(state.clinicDoctors ?? {}) };
+    if (input.remove) {
+        delete doctors[input.clinic];
+        state.clinicDoctors = doctors;
+        return null;
+    }
+    let doctor = doctors[input.clinic] ? { ...doctors[input.clinic] } : undefined;
+    if (input.name !== undefined) {
+        const name = doctorText(input.name, 60);
+        if (!name)
+            return "Type the doctor's name.";
+        if (!doctor || doctor.name.toUpperCase() !== name.toUpperCase())
+            doctor = { name, status: "in", since: now, statusAt: now, tv: doctor?.tv ?? true };
+        else
+            doctor.name = name;
+        if (by)
+            doctor.by = by;
+    }
+    if (!doctor)
+        return "Choose the doctor first.";
+    if (input.until !== undefined) {
+        const until = doctorText(input.until, 20);
+        if (until)
+            doctor.until = until;
+        else
+            delete doctor.until;
+    }
+    if (input.tv !== undefined)
+        doctor.tv = Boolean(input.tv);
+    if (input.status !== undefined) {
+        if (!["in", "break", "out"].includes(input.status))
+            return "Choose In the clinic, On a break or Out.";
+        if (doctor.status !== input.status) {
+            doctor.status = input.status;
+            doctor.statusAt = now;
+        }
+        const back = doctorText(input.backAt, 20);
+        if (input.status === "break" && back)
+            doctor.backAt = back;
+        else
+            delete doctor.backAt;
+    }
+    doctors[input.clinic] = doctor;
+    state.clinicDoctors = doctors;
+    return null;
+}
+function tagDoctors(state, now) {
+    const doctors = state.clinicDoctors;
+    if (!doctors)
+        return;
+    for (const visit of state.visits) {
+        if (visit.cancelled)
+            continue;
+        for (const step of visit.steps) {
+            if (step.doctor)
+                continue;
+            const clinic = clinicOfRoom(step.station);
+            const doctor = clinic ? doctors[clinic] : undefined;
+            if (!doctor || doctor.status === "out")
+                continue;
+            const justNow = (step.status === "called" && step.calledAt === now) || (step.status === "done" && step.doneAt === now && step.calledAt);
+            if (justNow)
+                step.doctor = doctor.name;
+        }
+    }
+}
 function applyAction(previous, action, now) {
     const base = ensureDay(previous, now);
     const state = structuredClone(base);
     const result = run(state, action, now);
+    if (result.ok)
+        tagDoctors(state, now);
     if (result.ok && action.type !== "tvStatus")
         logChanges(base, state, now);
     return { state: result.ok ? state : base, result };
@@ -1992,6 +2089,9 @@ function logChanges(before, after, now, by) {
             for (const step of visit.steps)
                 if (step.status === "called")
                     add("called", { station: step.station });
+            for (const step of visit.steps)
+                if (step.doctor)
+                    add("doctor", { station: step.station, detail: step.doctor });
         }
         else {
             if (!prev.cancelled && visit.cancelled)
@@ -2062,6 +2162,8 @@ function logChanges(before, after, now, by) {
                     add("vitalsundone", { station: step.station });
                 if (step.calls > was.calls && step.calledAt)
                     add(step.calls > 1 ? "recalled" : "called", { station: step.station, detail: step.calls > 1 ? `${step.calls}×` : "" });
+                if (step.doctor && step.doctor !== was.doctor)
+                    add("doctor", { station: step.station, detail: step.doctor });
                 if (step.status === "missed" && was.status !== "missed")
                     add("missed", { station: step.station });
                 if (was.status === "called" && step.status === "waiting" && !step.calledAt)
@@ -2294,6 +2396,12 @@ function run(state, action, now) {
                 if (!visit.cancelled && !completed)
                     visit.cancelled = true;
                 count += 1;
+            }
+            // 🩺 Cleared for another doctor: the one set for the clinic is taken off.
+            if (state.clinicDoctors?.[kind]) {
+                const doctors = { ...state.clinicDoctors };
+                delete doctors[kind];
+                state.clinicDoctors = doctors;
             }
             // Procedures: patients still in line keep their number, so new numbers start again at 01 only once no one is left.
             const kept = kind === "P4" && state.visits.some((visit) => !visit.clearedAt && !visit.cancelled && clinicOf(visit.kind) === clinic);
@@ -2836,6 +2944,10 @@ function run(state, action, now) {
             state.notice = null;
             return { ok: true };
         }
+        case "clinicDoctor": {
+            const error = setClinicDoctor(state, action, now, undefined);
+            return error ? fail(error) : { ok: true };
+        }
         case "restore": {
             const visit = state.visits.find((item) => item.id === action.visitId);
             if (!visit)
@@ -3037,7 +3149,7 @@ function announcementSpeech(item, language = "en") {
 const announcementGap = (language = "en") => (language === "en+fil" ? 11000 : 6000);
 
 /** The Queue Board's version, shown in System configuration, to check that an update reached this computer. */
-const BOARD_VERSION = "2026-12-22.1";
+const BOARD_VERSION = "2026-12-26.1";
 
 // ---- from lib/queue/sms.ts ----
 const SMS_TEXTS = {
@@ -3475,10 +3587,10 @@ function buildQueueReport(state, now) {
     });
     if (hours.length)
         hourRows.push(["Total", visits.length, count(visits, (v) => v.kind === "W"), count(visits, (v) => v.kind === "S"), count(visits, (v) => v.kind === "H"), count(visits, (v) => v.newPatient === true), count(visits, (v) => v.priority)]);
-    const patientRows = [["Queue no.", "Patient", "Birthday", "Age", "Requesting physician", "Mobile", "Type", "New patient", "Priority", "Source", "Status", "Services", "Arrived", "Registered", "First called", "Finished", "Wait to register (min)", "Wait for first call (min)", "Time in clinic (min)", "Notes", "HMO", "LOA / approval no.", "Charges"]];
+    const patientRows = [["Queue no.", "Patient", "Birthday", "Age", "Requesting physician", "Doctor (clinic)", "Mobile", "Type", "New patient", "Priority", "Source", "Status", "Services", "Arrived", "Registered", "First called", "Finished", "Wait to register (min)", "Wait for first call (min)", "Time in clinic (min)", "Notes", "HMO", "LOA / approval no.", "Charges"]];
     visits.forEach((visit, index) => {
         patientRows.push([
-            currentLabel(visit), visit.name, formatBirthday(visit.birthDate), visit.age ?? "", visit.requestingPhysician ?? "", visit.mobile, kindLabel(visit.kind), visit.newPatient ? "Yes" : "No", visit.priority ? "Yes" : "",
+            currentLabel(visit), visit.name, formatBirthday(visit.birthDate), visit.age ?? "", visit.requestingPhysician ?? "", [...new Set(visit.steps.map((step) => step.doctor).filter(Boolean))].join(", "), visit.mobile, kindLabel(visit.kind), visit.newPatient ? "Yes" : "No", visit.priority ? "Yes" : "",
             visit.source === "self" ? "QR check-in" : "Front desk", visit.clearedAt && visit.cancelled ? "Cleared (clinic cleared for another doctor)" : STATUS_LABEL[visitStatus(visit)], visit.steps.map((step) => stationName(state, step.station)).join(" → "),
             time(visit.createdAt), time(visit.registeredAt), time(visit.steps[0]?.calledAt), time(finishedAt(visit)),
             toRegister[index], toFirstCall[index], inClinic[index], visit.notes, visit.hmo ?? "", visit.loa ?? "",
@@ -3489,7 +3601,7 @@ function buildQueueReport(state, now) {
         { name: "Summary", rows: summary, widths: [40, 30, 12] },
         { name: "By station", rows: stationRows, widths: [8, 28, 14, 16, 10, 13, 9, 15, 18, 22] },
         { name: "By hour", rows: hourRows, widths: [22, 22, 10, 11, 8, 14, 13] },
-        { name: "Patient list", rows: patientRows, widths: [13, 26, 13, 6, 24, 15, 22, 12, 9, 13, 14, 40, 10, 11, 12, 10, 20, 22, 19, 30, 18, 18, 45] },
+        { name: "Patient list", rows: patientRows, widths: [13, 26, 13, 6, 24, 22, 15, 22, 12, 9, 13, 14, 40, 10, 11, 12, 10, 20, 22, 19, 30, 18, 18, 45] },
     ];
 }
 /** Builds the workbook and downloads it as THSC-Queue-Report-YYYY-MM-DD.xlsx. */
@@ -3509,13 +3621,13 @@ function clinicReportRows(state, kind, now, doctor) {
         ["Doctor", doctor || ""],
         ["Patients", visits.length, "Pre-scheduled", count(visits, (v) => PRESCHEDULED_KINDS.includes(v.kind)), "Not pre-registered", count(visits, (v) => CLINIC_KINDS.includes(v.kind))],
         [],
-        ["Queue number", "Type", "Patient", "Birthday", "Age", "Requesting physician", "Mobile", "Appointment", "Pre-registered", "Arrived", "Vital signs called", "Vital signs taken", "Called in", "Finished", "Status", "Services", "Notes"],
+        ["Queue number", "Type", "Patient", "Birthday", "Age", "Requesting physician", "Mobile", "Appointment", "Pre-registered", "Arrived", "Vital signs called", "Vital signs taken", "Called in", "Finished", "Doctor", "Status", "Services", "Notes"],
     ];
     visits.forEach((v) => {
         const step = v.steps.find((s) => s.station === station);
         rows.push([
             arrivalLabel(v), PRESCHEDULED_KINDS.includes(v.kind) ? "Pre-scheduled" : "Not pre-registered", v.name || "", formatBirthday(v.birthDate), v.age ?? "", v.requestingPhysician || "", v.mobile || "", v.appointment || "",
-            time(v.preRegisteredAt), v.expected ? "Not arrived" : time(v.createdAt), time(step?.vitalsCalledAt), time(step?.vitalsDoneAt), time(step?.calledAt), time(step?.doneAt),
+            time(v.preRegisteredAt), v.expected ? "Not arrived" : time(v.createdAt), time(step?.vitalsCalledAt), time(step?.vitalsDoneAt), time(step?.calledAt), time(step?.doneAt), step?.doctor || "",
             STATUS_LABEL[visitStatus(v)], v.steps.map((s) => stationName(state, s.station)).join(" → "), v.notes || "",
         ]);
     });
@@ -3525,7 +3637,7 @@ function clinicReportRows(state, kind, now, doctor) {
 function downloadClinicReport(xlsx, state, kind, now, doctor) {
     const book = xlsx.utils.book_new();
     const ws = xlsx.utils.aoa_to_sheet(clinicReportRows(state, kind, now, doctor));
-    ws["!cols"] = [14, 18, 28, 13, 6, 24, 16, 12, 14, 12, 16, 16, 12, 12, 14, 34, 30].map((wch) => ({ wch }));
+    ws["!cols"] = [14, 18, 28, 13, 6, 24, 16, 12, 14, 12, 16, 16, 12, 12, 22, 14, 34, 30].map((wch) => ({ wch }));
     xlsx.utils.book_append_sheet(book, ws, clinicOf(kind));
     const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(now)).replace(":", "");
     xlsx.writeFile(book, `THSC-${clinicOf(kind).replace(" ", "-")}-${state.day}-${stamp}.xlsx`);
@@ -4877,7 +4989,7 @@ function downloadQueueReport(xlsx, state, now) {
     called: ["📢", "Called", "call"], recalled: ["📢", "Called again", "call"], calledback: ["📢", "Called back", "call"], missed: ["⚠", "Did not respond", "warn"],
     uncalled: ["↩", "Call undone: back to waiting"], requeued: ["↩", "Back in line"], done: ["✓", "Done", "done"], backtoline: ["↩", "Done undone: back to line", "warn"],
     added: ["➕", "Service added"], removed: ["➖", "Service removed", "warn"], charged: ["💳", "Charged", "pay"], uncharged: ["↩", "Charge unticked", "warn"],
-    cancelled: ["✕", "Cancelled / removed", "warn"], restored: ["↩", "Brought back to the line"], cleared: ["🧹", "Clinic cleared for another doctor"],
+    cancelled: ["✕", "Cancelled / removed", "warn"], restored: ["↩", "Brought back to the line"], doctor: ["🩺", "Doctor"], cleared: ["🧹", "Clinic cleared for another doctor"],
   };
   /** The visit's activity: the saved log, plus the saved service times for what happened before the log started. */
   function visitTimeline(v) {
@@ -5841,11 +5953,11 @@ function downloadQueueReport(xlsx, state, now) {
           <div class="panel-h"><div><h2>Today's ${isHmoTab() ? "HMO " : isClinicTab() ? `${clinicOf(deskTab)} ` : ""}patients</h2><p id="patients-desc">Every queue number today and where the patient is now.</p></div>
             <div class="tools"><input type="search" id="search" placeholder="Name or number" aria-label="Search patients"><div class="filters" id="filters">${[["active", "In clinic"], ["completed", "Completed"], ["all", "All"]].map(([key, label]) => `<button data-act="filter" data-filter="${key}">${label}</button>`).join("")}</div><button class="btn sm outline" data-act="excel" id="excel-btn">📊 Excel report</button></div>
           </div>
-          <div class="table-wrap" id="patients"></div>
+          <div id="doc-card"></div><div class="table-wrap" id="patients"></div>
           <p class="foot-note">Names and mobile numbers appear only on the front desk and station screens. The TV shows queue numbers only.</p>
         </section>
       </div>
-      <div id="route-editor"></div><div id="details-editor"></div>`;
+      <div id="route-editor"></div><div id="details-editor"></div><div id="doctor-box"></div>`;
     $("#reg-name").value = form.name; $("#reg-mobile").value = form.mobile; $("#reg-notes").value = form.notes;
     $("#reg-bday-day").value = form.bdayDay; $("#reg-bday-month").value = form.bdayMonth; $("#reg-bday-year").value = form.bdayYear; $("#reg-age").value = form.age;
     renderDocEditor($("#reg-docs"), regDocCtx());
@@ -6281,7 +6393,90 @@ function downloadQueueReport(xlsx, state, now) {
     renderPatients();
   }
 
+  // ---------- 🩺 Doctor in Clinic 1–3: who is using the clinic today (the card above Today's patients) ----------
+  let doctorDraft = null;
+  const doctorTab = () => (isDoctorClinic(deskTab) ? deskTab : null);
+  const DOCTOR_STATUS = { in: "● In clinic", break: "☕ On break", out: "🚪 Out" };
+  /** Today's patients of a clinic room per doctor: [name, how many], most first. */
+  function patientsPerDoctor(room) {
+    const counts = new Map();
+    for (const v of state.visits) {
+      if (v.cancelled) continue;
+      for (const name of new Set(v.steps.filter((s) => s.station === room && s.doctor).map((s) => s.doctor))) counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  }
+  function renderDoctorCard() {
+    const box = $("#doc-card");
+    if (!box) return;
+    const clinic = doctorTab();
+    if (!clinic) { box.innerHTML = ""; return; }
+    const room = doctorStation(clinic);
+    const name = clinicOf(clinic);
+    const d = state.clinicDoctors?.[clinic];
+    const per = patientsPerDoctor(room);
+    const sum = per.length ? `<div class="doc-sum">Patients per doctor today: ${per.map(([n, c]) => `<span class="c">🩺 ${esc(n)} · ${c}</span>`).join("")}</div>` : "";
+    if (!d) {
+      box.innerHTML = `<div class="doc-card none"><div class="av">🩺</div><div class="info"><div class="k">Doctor in ${esc(name)}</div><div class="n" style="font-size:16px;color:var(--muted)">No doctor set yet</div><div class="doc-sub">Set who is using ${esc(name)} today, so each patient called in is tagged with the doctor.</div></div><div class="doc-acts"><button type="button" class="p" data-act="docOpen">＋ Set doctor</button></div>${sum}</div>`;
+      return;
+    }
+    const mine = state.visits.filter((v) => !v.cancelled && v.steps.some((s) => s.station === room && s.doctor === d.name));
+    const seen = mine.filter((v) => v.steps.some((s) => s.station === room && s.doctor === d.name && s.status === "done")).length;
+    const withDoctor = servingAt(state, room).length;
+    const waiting = waitingFor(state, room).length;
+    const status = d.status === "break" ? `☕ On break${d.backAt ? ` · back ${esc(d.backAt)}` : ""}` : DOCTOR_STATUS[d.status];
+    const when = d.status === "in" ? `In since ${formatTime(d.since)}` : d.status === "break" ? `On break since ${formatTime(d.statusAt)}` : `Out since ${formatTime(d.statusAt)}`;
+    const acts = d.status === "out"
+      ? `<button type="button" data-act="docOpen">✏️ Change doctor</button><button type="button" class="p" data-act="docIn">✅ Back in clinic</button><button type="button" data-act="docRemove">✕ Remove</button>`
+      : `<button type="button" data-act="docOpen">✏️ Change doctor</button>${d.status === "break" ? `<button type="button" class="p" data-act="docIn">✅ Back in clinic</button>` : `<button type="button" data-act="docBreak">☕ On break</button>`}<button type="button" data-act="docOut">🚪 Out</button><button type="button" class="${d.tv ? "tv-on" : ""}" data-act="docTv" title="${d.tv ? "The lobby TV shows the doctor's name with Clinic calls. Press to hide it." : "The lobby TV does not show the doctor's name. Press to show it."}">📺 ${d.tv ? "On TV" : "Not on TV"}</button>`;
+    box.innerHTML = `<div class="doc-card"><div class="av">🩺</div><div class="info"><div class="k">Doctor in ${esc(name)}</div><div class="n">${esc(d.name)} <span class="doc-st ${d.status}">${status}</span></div><div class="doc-sub">${when}${d.until ? ` · until ${esc(d.until)}` : ""} · ${seen} patient${seen === 1 ? "" : "s"} seen · ${withDoctor} with the doctor now · ${waiting} waiting</div></div><div class="doc-acts">${acts}</div>${sum}</div>`;
+  }
+  /** The doctor(s) who saw a patient in this clinic's room, for the Doctor column. */
+  const doctorCell = (v, room) => {
+    const names = [...new Set(v.steps.filter((s) => s.station === room && s.doctor).map((s) => s.doctor))];
+    return names.length ? names.map((n) => `<span class="doc-name">🩺 ${esc(n)}</span>`).join("<br>") : `<span class="doc-name m">—</span>`;
+  };
+  function renderDoctorBox() {
+    const box = $("#doctor-box");
+    if (!box) return;
+    if (!doctorDraft) { box.innerHTML = ""; return; }
+    const clinic = doctorDraft.clinic;
+    const current = state.clinicDoctors?.[clinic];
+    const names = [...new Set([...(state.settings.physicians ?? []), ...Object.values(state.clinicDoctors ?? {}).map((x) => x.name)])].sort((a, b) => a.localeCompare(b));
+    box.innerHTML = `<div class="modal-bg" data-act="docCloseBg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="doc-h" style="width:min(560px,100%)"><section class="panel">
+      <div class="panel-h" style="display:flex;gap:12px;align-items:flex-start"><div style="flex:1"><h2 id="doc-h">🩺 Doctor in ${esc(clinicOf(clinic))}</h2><p>Who is using ${esc(clinicOf(clinic))} now. Each patient called in there is tagged with this doctor (Today's patients, the activity and the Excel report).</p></div><button type="button" class="btn sm ghost" data-act="docClose">Close</button></div>
+      <div class="panel-b">
+        <label class="field">Doctor<em>Pick a saved doctor or type a new name</em><input type="text" id="doc-name" list="doc-names" maxlength="60" autocomplete="off" placeholder="e.g. Dr. Juan Dela Cruz" value="${esc(doctorDraft.name)}"><datalist id="doc-names">${names.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist></label>
+        <label class="field" style="margin-top:10px">Until<em>Optional, e.g. 12:00 PM</em><input type="text" id="doc-until" maxlength="20" placeholder="12:00 PM" value="${esc(doctorDraft.until)}"></label>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="doc-tv" ${doctorDraft.tv ? "checked" : ""}> 📺 Show the doctor's name on the lobby TV with ${esc(clinicOf(clinic))} calls</label>
+        <p class="nm-err" id="doc-err" role="alert"></p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px">${current ? `<button type="button" class="btn ghost" data-act="docRemove" style="margin-right:auto">✕ Remove doctor</button>` : ""}<button type="button" class="btn ghost" data-act="docClose">Cancel</button><button type="button" class="btn" data-act="docSave">Save</button></div>
+      </div></section></div></div>`;
+    $("#doc-name").focus();
+    $("#doc-name").addEventListener("input", () => { $("#doc-err").textContent = ""; });
+    $("#doc-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void saveDoctor(); } });
+  }
+  function openDoctor() {
+    const clinic = doctorTab();
+    if (!clinic) return;
+    const d = state.clinicDoctors?.[clinic];
+    doctorDraft = { clinic, name: d?.name ?? "", until: d?.until ?? "", tv: d?.tv ?? true };
+    renderDoctorBox();
+  }
+  async function saveDoctor() {
+    if (!doctorDraft) return;
+    const name = $("#doc-name").value.trim();
+    if (!name) { $("#doc-err").textContent = "Type the doctor's name."; return; }
+    const result = await dispatch({ type: "clinicDoctor", clinic: doctorDraft.clinic, name, until: $("#doc-until").value, tv: $("#doc-tv").checked }, false);
+    if (!result?.ok) { const err = $("#doc-err"); if (err) err.textContent = result?.error || "The doctor was not saved."; return; }
+    const clinic = clinicOf(doctorDraft.clinic);
+    doctorDraft = null;
+    renderDoctorBox();
+    toast(`🩺 ${name} is now the doctor in ${clinic}.`);
+  }
   function renderPatients() {
+    renderDoctorCard();
+    const room = doctorTab() ? doctorStation(doctorTab()) : null;
     const toVerify = state.visits.filter((v) => !v.cancelled && !v.verified).length;
     $("#patients-desc").innerHTML = toVerify ? `<b style="color:#2d4a6e">${toVerify} QR check-in${toVerify > 1 ? "s" : ""} to verify</b> — check the patient's details, then press Verify.` : "Every queue number today and where the patient is now.";
     const term = search.trim().toUpperCase();
@@ -6301,7 +6496,7 @@ function downloadQueueReport(xlsx, state, now) {
       return `<tr class="${v.cancelled ? "cancelled" : ""}">
         <td><span class="q mono${v.priority ? " prio" : ""}"${v.priority ? ` title="Priority lane"` : ""}>${esc(currentLabel(v))}</span><small>${v.expected ? `Pre-registered${v.appointment ? ` · 🕘 ${esc(v.appointment)}` : ""}` : `Arrived ${formatTime(v.createdAt)}`}</small></td>
         <td style="max-width:240px">${v.name ? `<b>${esc(v.name)}</b>${chatTag(v)}${v.cancelled ? "" : ` <button type="button" class="det-edit" data-act="editDetails" data-id="${v.id}" title="Fix the name, birthday, cellphone, physician and other details">✎ Edit details</button>`}` : `<i style="color:var(--muted-2)">Not registered yet</i>`}${patientFacts(v) ? `<small style="display:block;color:var(--muted)">${patientFacts(v)}</small>` : ""}<div class="tags">${v.source === "self" ? `<span class="tag qr">${v.verified ? "QR check-in" : "QR check-in · verify"}</span>` : ""}${groupTag(v)}${v.loa ? `<span>LOA ${esc(v.loa)}</span>` : ""}${payStatus(state, v) ? `<span class="tag ${payStatus(state, v) === "paid" ? "paid" : "pay"}" title="${esc(payItems(state, v).join(", "))}">${payStatus(state, v) === "paid" ? "✓ Paid" : `💳 To pay: ${payItems(state, v).map((x) => esc(x.replace(/^Professional fee.*/, "PF"))).join(", ")}`}</span>` : ""}${v.newPatient ? `<span class="tag new">New patient</span>` : ""}${v.priority ? `<span class="tag prio">Priority</span>` : ""}${v.mobile ? `<span>${esc(v.mobile)}</span>` : ""}${v.notes ? `<span>· ${esc(v.notes)}</span>` : ""}</div></td>
-        <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>
+        <td><span class="pill st-${status}">${STATUS_LABEL[status]}</span>${step && status !== "completed" ? `<small>${esc(stationName(state, step.station))}</small>` : ""}</td>${room ? `<td>${doctorCell(v, room)}</td>` : ""}
         <td style="font-variant-numeric:tabular-nums">${live ? formatWait(minutesSince(since, now)) : "—"}</td>
         <td><div class="route">${v.steps.map((s) => `<span class="mono ${s.status === "done" ? "done" : s === step ? "cur" : ""}" title="${esc(stationName(state, s.station))}${s.procedures?.length ? `: ${esc(s.procedures.join(", "))}` : ""}">${s.status === "done" ? "✓" : ""}${esc(s.station)}${s.procedures?.length ? `<small class="rp"> · ${esc(s.procedures.join(", "))}</small>` : ""}</span>`).join("")}${(v.timed ?? []).map((t) => `<span class="tag timed" title="Timed test: back to ${esc(stationName(state, t.station))} at ${formatTime(t.readyAt)}">⏱ ${esc(t.station)} ${formatTime(t.readyAt)}</span>`).join("")}${!v.cancelled && isRegistered(v) && status === "completed" ? `<button type="button" class="route-edit add" title="The doctor asked for another test or procedure (e.g. X-ray): the patient goes back into that line" aria-label="Add a service for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">＋ Add service</button>` : ""}${!v.cancelled && isRegistered(v) && status !== "completed" ? `<button type="button" class="route-edit" title="Edit or delete the route" aria-label="Edit route for ${esc(currentLabel(v))}" data-act="editRoute" data-id="${v.id}">✎ Edit</button>` : ""}</div></td>
         <td><div class="acts">${v.cancelled ? "" : [
@@ -6315,7 +6510,7 @@ function downloadQueueReport(xlsx, state, now) {
         ].join("")}</div></td>
       </tr>`;
     }).join("");
-    $("#patients").innerHTML = `<table><thead><tr><th>Queue no.</th><th>Patient</th><th>Status</th><th>Waiting</th><th>Route</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows || `<tr><td colspan="6" style="height:140px;text-align:center;color:#7d725f">${state.visits.length ? "No patients match this view." : "Registered patients will appear here."}</td></tr>`}</tbody></table>`;
+    $("#patients").innerHTML = `<table><thead><tr><th>Queue no.</th><th>Patient</th><th>Status</th>${room ? "<th>Doctor</th>" : ""}<th>Waiting</th><th>Route</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows || `<tr><td colspan="${room ? 7 : 6}" style="height:140px;text-align:center;color:#7d725f">${state.visits.length ? "No patients match this view." : "Registered patients will appear here."}</td></tr>`}</tbody></table>`;
   }
 
   async function copyMessage(id) {
@@ -8730,7 +8925,7 @@ function downloadQueueReport(xlsx, state, now) {
     hero.dataset.phase = key;
     hero.classList.toggle("serving", phase === "serving");
     hero.innerHTML = phase === "calling" ? `<p class="k">Now calling</p>${callNumbers(latest)}${goLine(latest)}`
-      : phase === "serving" ? `<p class="k">Now serving</p>${callNumbers(latest)}<p class="go">at <b>${esc(latest.destination.replace(/ for registration$/, ""))}</b></p>`
+      : phase === "serving" ? `<p class="k">Now serving</p>${callNumbers(latest)}<p class="go">at <b>${esc(latest.destination.replace(/ for registration$/, ""))}</b></p>${doctorLine(latest)}`
       : WELCOME_HERO;
     return true;
   }
@@ -8746,7 +8941,10 @@ function downloadQueueReport(xlsx, state, now) {
   let lineLimit = 12;
   /** A Next in line row: every number waiting there in calling order (the next one outlined), up to lineLimit and "+ more". */
   const lineRow = (name, list) => `<div class="nl all"><p class="h"><span>${esc(name)}</span><small>${list.length} waiting</small></p><div class="l">${list.length ? list.slice(0, lineLimit).map((v, i) => `<b class="mono${i === 0 ? " first" : ""}${v.priority ? " prio" : ""}">${esc(arrivalLabel(v))}</b>`).join("") : "<i>—</i>"}${list.length > lineLimit ? `<span>+${list.length - lineLimit} more</span>` : ""}</div></div>`;
-  const goLine = (item) => `<p class="go">Please proceed to <b>${esc(item.destination.replace(/ for registration$/, ""))}</b></p>`;
+  const goLine = (item) => `<p class="go">Please proceed to <b>${esc(item.destination.replace(/ for registration$/, ""))}</b></p>${doctorLine(item)}`;
+  /** 🩺 The doctor of a Clinic 1–3 room, when the front desk lets the TV show the name (and the doctor is not out). */
+  const tvDoctorOf = (code) => { const clinic = clinicOfRoom(code || ""); const d = clinic ? state.clinicDoctors?.[clinic] : null; return d && d.tv && d.status !== "out" ? d : null; };
+  const doctorLine = (item) => { const d = item && item.kind !== "registration" && item.kind !== "card" ? tvDoctorOf(item.station) : null; return d ? `<p class="tv-doc">🩺 ${esc(d.name)}</p>` : ""; };
   // 📢 TV notice: big over the whole TV for its first 20 seconds (a new queue call shows first), then a banner.
   function renderNotice(now) {
     const over = $("#ntc-over"), bar = $("#ntc-bar");
@@ -9023,7 +9221,7 @@ function downloadQueueReport(xlsx, state, now) {
     const tileStations = stations.length <= maxTiles ? stations : stations.filter((s) => servingAt(state, s.code).length).slice(0, maxTiles);
     const columns = Math.min(Math.max(tileStations.length, 1), mountedVideo ? 5 : 3);
     // A station serving several patients (called in together) shows all their numbers.
-    const tiles = tileStations.length ? tileStations.map((s) => { const serving = servingAt(state, s.code).slice().sort((x, y) => x.seq - y.seq); return `<div class="tile"><p class="s"><b class="mono">${esc(s.code)}</b> · ${esc(s.name)}</p><p class="num mono ${serving.length ? (serving.length === 1 && serving[0].priority ? "prio" : "") : "none"}">${serving.length ? serving.map((v) => (serving.length > 1 && v.priority ? `<span style="color:#f5b301">${esc(arrivalLabel(v))}</span>` : esc(arrivalLabel(v)))).join('<span class="sep">·</span>') : "—"}</p></div>`; }).join("") : `<div class="tile"><p class="num mono none">—</p></div>`;
+    const tiles = tileStations.length ? tileStations.map((s) => { const serving = servingAt(state, s.code).slice().sort((x, y) => x.seq - y.seq); return `<div class="tile"><p class="s"><b class="mono">${esc(s.code)}</b> · ${esc(s.name)}${tvDoctorOf(s.code) ? ` · <span class="dn">🩺 ${esc(tvDoctorOf(s.code).name)}</span>` : ""}</p><p class="num mono ${serving.length ? (serving.length === 1 && serving[0].priority ? "prio" : "") : "none"}">${serving.length ? serving.map((v) => (serving.length > 1 && v.priority ? `<span style="color:#f5b301">${esc(arrivalLabel(v))}</span>` : esc(arrivalLabel(v)))).join('<span class="sep">·</span>') : "—"}</p></div>`; }).join("") : `<div class="tile"><p class="num mono none">—</p></div>`;
     $("#tiles").innerHTML = `<h2>Now serving</h2><div class="ns-grid" style="grid-template-columns:repeat(${columns}, minmax(0, 1fr))">${tiles}</div>`;
     // Next in line, in two groups: regular patients (01, 02 …) and HMO patients (HMO-01 …), each with its own line to register.
     const toRegister = waitingToRegister(state);
@@ -9224,6 +9422,36 @@ function downloadQueueReport(xlsx, state, now) {
       case "histRange": $("#hist-from").value = el.dataset.from; $("#hist-to").value = el.dataset.to; void loadHistory(); break;
       case "histVisit": void openHistoryVisit(el.dataset.day, el.dataset.id); break;
       case "histClose": $("#hist-visit").innerHTML = ""; break;
+      case "docOpen": openDoctor(); break;
+      case "docClose": doctorDraft = null; renderDoctorBox(); break;
+      case "docCloseBg": if (event.target === el) { doctorDraft = null; renderDoctorBox(); } break;
+      case "docSave": void saveDoctor(); break;
+      case "docBreak": {
+        const clinic = doctorTab();
+        const d = clinic && state.clinicDoctors?.[clinic];
+        if (!d) break;
+        const back = window.prompt(`${d.name} is on a break.\n\nBack at what time? (optional, e.g. 1:00 PM)`, "");
+        if (back === null) break;
+        void dispatch({ type: "clinicDoctor", clinic, status: "break", backAt: back }, `☕ ${d.name} is on a break.`);
+        break;
+      }
+      case "docIn": { const clinic = doctorTab(); const d = clinic && state.clinicDoctors?.[clinic]; if (d) void dispatch({ type: "clinicDoctor", clinic, status: "in" }, `✅ ${d.name} is back in ${clinicOf(clinic)}.`); break; }
+      case "docOut": {
+        const clinic = doctorTab();
+        const d = clinic && state.clinicDoctors?.[clinic];
+        if (!d || !window.confirm(`Mark ${d.name} as out of ${clinicOf(clinic)}?\n\nPatients called in after this are not tagged with this doctor. The lobby TV stops showing the name.`)) break;
+        void dispatch({ type: "clinicDoctor", clinic, status: "out" }, `🚪 ${d.name} is out of ${clinicOf(clinic)}.`);
+        break;
+      }
+      case "docTv": { const clinic = doctorTab(); const d = clinic && state.clinicDoctors?.[clinic]; if (d) void dispatch({ type: "clinicDoctor", clinic, tv: !d.tv }, d.tv ? "📺 The TV no longer shows the doctor's name." : `📺 The TV now shows ${d.name} with ${clinicOf(clinic)} calls.`); break; }
+      case "docRemove": {
+        const clinic = doctorDraft?.clinic ?? doctorTab();
+        const d = clinic && state.clinicDoctors?.[clinic];
+        if (!d || !window.confirm(`Remove ${d.name} as the doctor of ${clinicOf(clinic)}?\n\nPatients already seen keep the doctor's name.`)) break;
+        doctorDraft = null; renderDoctorBox();
+        void dispatch({ type: "clinicDoctor", clinic, remove: true }, `${d.name} was removed from ${clinicOf(clinic)}.`);
+        break;
+      }
       case "noticeOpen": openNotice(); break;
       case "noticeClose": noticeDraft = null; renderNoticeBox(); break;
       case "noticeCloseBg": if (event.target === el) { noticeDraft = null; renderNoticeBox(); } break;
@@ -9677,7 +9905,7 @@ function downloadQueueReport(xlsx, state, now) {
           void dispatch({ type: "clearClinic", clinic: kind }, (r) => `Procedures schedule cleared${r.count ? `: ${r.count} patient${r.count === 1 ? "" : "s"} saved to the Excel report` : ""}.`);
           break;
         }
-        const doctor = window.prompt(`Clear ${clinic} for another doctor?\n\n${has ? `1. The ${clinic} report (its queue numbers and pre-scheduled patients) is saved to Excel.\n2. ` : ""}Its waiting and pre-registered patients are removed, and its numbers start again at ${prefixOf(state.settings, kind)}01 and ${prefixOf(state.settings, prescheduledKind(kind))}01. Patients now at another service (e.g. the laboratory) keep their number.\n\nDoctor who used ${clinic} (for the report, optional), then OK:`, "");
+        const doctor = window.prompt(`Clear ${clinic} for another doctor?\n\n${has ? `1. The ${clinic} report (its queue numbers and pre-scheduled patients) is saved to Excel.\n2. ` : ""}Its waiting and pre-registered patients are removed, and its numbers start again at ${prefixOf(state.settings, kind)}01 and ${prefixOf(state.settings, prescheduledKind(kind))}01. Patients now at another service (e.g. the laboratory) keep their number.\n\nDoctor who used ${clinic} (for the report, optional), then OK:`, state.clinicDoctors?.[kind]?.name ?? "");
         if (doctor === null) break;
         if (has) downloadClinicReport(XLSX, state, kind, Date.now(), doctor.trim());
         void dispatch({ type: "clearClinic", clinic: kind }, (r) => `${clinic} is clear${r.count ? `: ${r.count} patient${r.count === 1 ? "" : "s"} saved to the Excel report and cleared` : ""}. Numbers start again at ${prefixOf(state.settings, kind)}01.`).then(() => { resetForm(); updateDesk(); });

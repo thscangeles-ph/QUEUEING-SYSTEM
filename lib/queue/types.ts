@@ -60,6 +60,8 @@ export type Step = {
   timedDraw?: number;
   /** A line the patient left for a timed test: their old place in it, kept for when they come back. */
   resumeQueuedAt?: number | null;
+  /** 🩺 Clinic 1–3: the doctor set for the clinic when the patient was called in (or finished) there. */
+  doctor?: string;
 };
 
 /** ⏱ Fasting / timed test: the patient comes back to this station when the time is up. */
@@ -317,7 +319,13 @@ export type QueueState = {
   nextHmoCard?: number;
   /** 📢 The notice on the lobby TV now (paging a vehicle owner, a patient …); one at a time. */
   notice?: TvNotice | null;
+  /** 🩺 The doctor using Clinic 1, 2 or 3 today, set by the front desk; cleared each day. */
+  clinicDoctors?: Partial<Record<"P1" | "P2" | "P3", ClinicDoctor>>;
 };
+
+/** 🩺 The doctor in a clinic: since when, in the clinic or on a break (back at …) or out, and whether the TV shows the name. */
+export type ClinicDoctor = { name: string; status: "in" | "break" | "out"; since: number; statusAt: number; backAt?: string; until?: string; tv: boolean; by?: string };
+export type ClinicDoctorInput = { clinic: string; name?: string; until?: string; tv?: boolean; status?: ClinicDoctor["status"]; backAt?: string; remove?: boolean };
 
 export type TvNoticeKind = "vehicle" | "patient" | "companion" | "other";
 /** 📢 A notice flashed on the lobby TV: big for 20 seconds (chimed and read out), then a banner until it ends. */
@@ -433,6 +441,8 @@ export type QueueAction =
   | { type: "tvNotice"; notice: TvNoticeInput }
   | { type: "tvNoticeAgain" }
   | { type: "tvNoticeStop" }
+  /** 🩺 Sets, changes or removes the doctor of Clinic 1–3, their status (in, on a break, out) or whether the TV shows the name. */
+  | ({ type: "clinicDoctor" } & ClinicDoctorInput)
   | { type: "requeue"; visitId: string }
   /** Replaces the services still to come; finished services and the one being served now stay as they are. */
   /** procedures: for stations with a procedure list (e.g. X-ray), what to do there, by station code. */
