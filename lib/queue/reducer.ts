@@ -5,6 +5,7 @@ import { configPinOk, hashConfigPin } from "./pin";
 import { smsSettingsOf, smsTextOf } from "./sms";
 import { cleanTvMedia, type TvMedia } from "./youtube";
 import { noticeActive, sendNotice } from "./notice";
+import { publicDoctors, setClinicDoctor, tagDoctors } from "./clinic-doctor";
 
 export const TIME_ZONE = "Asia/Manila";
 const MAX_ANNOUNCEMENTS = 20;
@@ -731,6 +732,7 @@ export function applyAction(previous: QueueState | null | undefined, action: Que
   const base = ensureDay(previous, now);
   const state = structuredClone(base);
   const result = run(state, action, now, options);
+  if (result.ok) tagDoctors(state, now);
   if (result.ok && action.type !== "tvStatus") logChanges(base, state, now, options.by);
   return { state: result.ok ? state : base, result };
 }
@@ -760,6 +762,7 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
     if (!prev) {
       add(visit.expected ? "preregistered" : visit.registered === false ? "number" : "registered", { detail: visit.registered === false && !visit.expected ? "" : visit.steps.map((step) => step.station).join(" → ") });
       for (const step of visit.steps) if (step.status === "called") add("called", { station: step.station });
+      for (const step of visit.steps) if (step.doctor) add("doctor", { station: step.station, detail: step.doctor });
     } else {
       if (!prev.cancelled && visit.cancelled) add("cancelled");
       if (prev.cancelled && !visit.cancelled) add("restored");
@@ -806,6 +809,7 @@ function logChanges(before: QueueState, after: QueueState, now: number, by?: str
         if (step.vitalsDoneAt && !was.vitalsDoneAt) add("vitalsdone", { station: step.station });
         if (!step.vitalsDoneAt && was.vitalsDoneAt) add("vitalsundone", { station: step.station });
         if (step.calls > was.calls && step.calledAt) add(step.calls > 1 ? "recalled" : "called", { station: step.station, detail: step.calls > 1 ? `${step.calls}×` : "" });
+        if (step.doctor && step.doctor !== was.doctor) add("doctor", { station: step.station, detail: step.doctor });
         if (step.status === "missed" && was.status !== "missed") add("missed", { station: step.station });
         if (was.status === "called" && step.status === "waiting" && !step.calledAt) add("uncalled", { station: step.station });
         if (was.status === "missed" && step.status === "waiting") add("requeued", { station: step.station });
@@ -1023,6 +1027,8 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
         if (!visit.cancelled && !completed) visit.cancelled = true;
         count += 1;
       }
+      // 🩺 Cleared for another doctor: the one set for the clinic is taken off.
+      if (state.clinicDoctors?.[kind as "P1"]) { const doctors = { ...state.clinicDoctors }; delete doctors[kind as "P1"]; state.clinicDoctors = doctors; }
       // Procedures: patients still in line keep their number, so new numbers start again at 01 only once no one is left.
       const kept = kind === "P4" && state.visits.some((visit) => !visit.clearedAt && !visit.cancelled && clinicOf(visit.kind) === clinic);
       if (!kept) {
@@ -1463,6 +1469,10 @@ function run(state: QueueState, action: QueueAction, now: number, options: Actio
       state.notice = null;
       return { ok: true };
     }
+    case "clinicDoctor": {
+      const error = setClinicDoctor(state, action, now, options.by);
+      return error ? fail(error) : { ok: true };
+    }
     case "restore": {
       const visit = state.visits.find((item) => item.id === action.visitId);
       if (!visit) return fail("Only today's patients can be brought back. This visit is no longer on today's board.");
@@ -1528,6 +1538,7 @@ function withoutBilling(step: Step): Step {
   const copy = { ...step };
   delete copy.billing;
   delete copy.paid;
+  delete copy.doctor;
   return copy;
 }
 
@@ -1546,5 +1557,5 @@ export function publicView(state: QueueState): QueueState {
   // Only the Telegram bot's name, for the Telegram poster's QR code.
   const sms = view.settings.sms;
   const telegram = sms?.enabled && sms.telegramBot ? { enabled: true, telegramBot: sms.telegramBot } : undefined;
-  return { ...view, settings: { ...view.settings, sms: telegram as SmsSettings | undefined, physicians: undefined }, visits: state.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, requestedBy: undefined, steps: visit.steps.map(withoutBilling) })) };
+  return { ...view, clinicDoctors: publicDoctors(state.clinicDoctors), settings: { ...view.settings, sms: telegram as SmsSettings | undefined, physicians: undefined }, visits: view.visits.map((visit) => ({ ...visit, name: "", mobile: "", notes: "", hmo: "", loa: "", smsError: undefined, purposes: undefined, birthDate: undefined, age: undefined, requestingPhysician: undefined, requestedBy: undefined, steps: visit.steps.map(withoutBilling) })) };
 }
